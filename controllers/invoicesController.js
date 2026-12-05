@@ -22,10 +22,15 @@ function invoicePayload(body = {}) {
     if (product_id !== null && (!Number.isInteger(product_id) || product_id <= 0)) return { error: 'معرف المنتج غير صالح' };
     items.push({ product_id, product_name, barcode: String(raw.barcode || '').trim() || null, quantity, unit_price, subtotal: quantity * unit_price });
   }
+  const orderType = body.order_type === 'delivery' ? 'delivery' : 'local';
   const discount = Math.max(0, Number(body.discount) || 0);
+  const manufacturingCost = orderType === 'delivery' ? Number(body.manufacturing_cost || 0) : 0;
+  const deliveryFee = orderType === 'delivery' ? Number(body.delivery_fee || 0) : 0;
+  if (!Number.isFinite(manufacturingCost) || manufacturingCost < 0) return { error: 'تكلفة المصناعية غير صالحة' };
+  if (!Number.isFinite(deliveryFee) || deliveryFee < 0) return { error: 'بدل المواصلات غير صالح' };
   const paymentMethod = String(body.payment_method || 'cash').trim().toLowerCase();
   if (!['cash', 'card', 'other'].includes(paymentMethod)) return { error: 'طريقة الدفع غير صالحة' };
-  const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+  const total = items.reduce((sum, item) => sum + item.subtotal, 0) + manufacturingCost + deliveryFee;
   const netTotal = Math.max(0, total - discount);
   const paidAmount = body.paid_amount === undefined || body.paid_amount === null || body.paid_amount === '' ? netTotal : Number(body.paid_amount);
   if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > netTotal) return { error: 'المبلغ المدفوع غير صالح' };
@@ -34,13 +39,15 @@ function invoicePayload(body = {}) {
     customerId = Number(body.customer_id);
     if (!Number.isInteger(customerId) || customerId <= 0) return { error: 'معرف العميل غير صالح' };
   }
-  if (paidAmount < netTotal && (!customerId || customerId <= 1)) return { error: 'يجب اختيار عميل مسجل لتسجيل الرصيد المتبقي' };
+  if (paidAmount < netTotal && orderType !== 'delivery' && (!customerId || customerId <= 1)) return { error: 'يجب اختيار عميل مسجل لتسجيل الرصيد المتبقي' };
   return { data: {
     items, discount, paymentMethod, notes: String(body.notes || '').trim(), total, netTotal, paidAmount,
     changeAmount: Math.max(0, paidAmount - netTotal), customerId,
     customerName: String(body.customer_name || '').trim() || null,
     customerPhone: String(body.customer_phone || '').trim() || null,
-    customerAddress: String(body.customer_address || '').trim() || null
+    customerAddress: String(body.customer_address || '').trim() || null,
+    orderType, manufacturingCost, deliveryFee,
+    deliveryStatus: orderType === 'delivery' ? 'new' : null
   } };
 }
 function modelError(error, res) {

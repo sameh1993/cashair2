@@ -11,6 +11,7 @@ const stockController = require('./controllers/stockController');
 const customersController = require('./controllers/customersController');
 const suppliersController = require('./controllers/suppliersController');
 const accountsController = require('./controllers/accountsController');
+const deliveryController = require('./controllers/deliveryController');
 const pagesController = require('./controllers/pagesController');
 const { requirePageSession } = require('./middleware/auth');
 
@@ -86,12 +87,14 @@ app.use('/api/reports', require('./routes/reports'));
 app.use('/api/stock', require('./routes/stock'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/warehouses', require('./routes/warehouses'));
+app.use('/api/delivery', require('./routes/delivery'));
 
 // ==================== Page Routes ====================
 app.get('/', pagesController.renderLoginPage);
 
 app.get('/dashboard', requirePageSession, pagesController.renderDashboardPage);
 app.get('/pos', requirePageSession, pagesController.renderPosPage);
+app.get('/delivery', requirePageSession, deliveryController.renderDeliveryPage);
 app.get('/products', requirePageSession, productsController.renderProductsPage);
 app.get('/low-stock', requirePageSession, pagesController.renderLowStockPage);
 app.get('/invoices', requirePageSession, pagesController.renderInvoicesPage);

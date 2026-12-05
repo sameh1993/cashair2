@@ -640,13 +640,25 @@
 
       <!-- Customer -->
       <div class="cart-customer">
+        <div class="pay-methods mb-2" role="tablist" aria-label="نوع الطلب">
+          <button type="button" class="pay-btn active" id="orderLocalTab" role="tab" aria-selected="true" onclick="setOrderType('local')">🏬 داخل المحل</button>
+          <button type="button" class="pay-btn" id="orderDeliveryTab" role="tab" aria-selected="false" onclick="setOrderType('delivery')">🛵 دليفري</button>
+        </div>
         <div class="d-flex gap-2 align-items-center">
-          <select class="form-select form-select-sm" id="cartCustomer" style="flex:1">
+          <select class="form-select form-select-sm" id="cartCustomer" style="flex:1" onchange="syncDeliveryCustomer()">
             <option value="1">عميل نقدي</option>
           </select>
           <button class="btn btn-sm btn-outline-primary" onclick="openQuickCustomer()" title="عميل جديد">
             <i class="bi bi-person-plus"></i>
           </button>
+        </div>
+        <div id="deliveryFields" class="mt-2 border rounded p-2" style="display:none">
+          <label class="form-label mb-1" for="deliveryName">اسم المستلم</label>
+          <input type="text" class="form-control form-control-sm mb-2" id="deliveryName" autocomplete="off">
+          <label class="form-label mb-1" for="deliveryPhone">رقم الهاتف</label>
+          <input type="tel" class="form-control form-control-sm mb-2" id="deliveryPhone" autocomplete="off" inputmode="tel">
+          <label class="form-label mb-1" for="deliveryAddress">عنوان التوصيل</label>
+          <textarea class="form-control form-control-sm" id="deliveryAddress" rows="2" autocomplete="off"></textarea>
         </div>
       </div>
 
@@ -767,6 +779,7 @@
     let allProducts = [];
     let cart = [];   // [{product, qty, unit_price}]
     let payMethod = 'cash';
+    let orderType = 'local';
     let shopInfo = {};
     let allCustomers = [];
     let cashierName = <%- JSON.stringify((user?.full_name || user?.username || '')) %>;
@@ -799,6 +812,27 @@
         const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; custSel.appendChild(o);
       });
 
+    }
+
+    function setOrderType(type) {
+      orderType = type === 'delivery' ? 'delivery' : 'local';
+      const isDelivery = orderType === 'delivery';
+      document.getElementById('orderLocalTab').classList.toggle('active', !isDelivery);
+      document.getElementById('orderDeliveryTab').classList.toggle('active', isDelivery);
+      document.getElementById('orderLocalTab').setAttribute('aria-selected', String(!isDelivery));
+      document.getElementById('orderDeliveryTab').setAttribute('aria-selected', String(isDelivery));
+      document.getElementById('deliveryFields').style.display = isDelivery ? '' : 'none';
+      if (isDelivery) syncDeliveryCustomer();
+    }
+
+    function syncDeliveryCustomer() {
+      if (orderType !== 'delivery') return;
+      const customerId = Number(document.getElementById('cartCustomer').value);
+      const customer = allCustomers.find(item => Number(item.id) === customerId);
+      if (!customer || customerId <= 1) return;
+      document.getElementById('deliveryName').value = customer.name || '';
+      document.getElementById('deliveryPhone').value = customer.phone || '';
+      document.getElementById('deliveryAddress').value = customer.address || '';
     }
 
     // ── Products ──
@@ -1003,6 +1037,10 @@
       document.getElementById('discountAmt').value = '';
       document.getElementById('discountPct').value = '';
       document.getElementById('cartCustomer').value = '1';
+      document.getElementById('deliveryName').value = '';
+      document.getElementById('deliveryPhone').value = '';
+      document.getElementById('deliveryAddress').value = '';
+      setOrderType('local');
       renderCart();
     }
 
@@ -1083,13 +1121,26 @@
       const customerEl = document.getElementById('cartCustomer');
       const customerName = customerEl.options[customerEl.selectedIndex]?.text || 'عميل نقدي';
       const customer = allCustomers.find(c => c.id === customerId) || {};
+      const isDelivery = orderType === 'delivery';
+      const deliveryName = document.getElementById('deliveryName').value.trim();
+      const deliveryPhone = document.getElementById('deliveryPhone').value.trim();
+      const deliveryAddress = document.getElementById('deliveryAddress').value.trim();
+
+      if (isDelivery && (!deliveryName || !deliveryPhone || !deliveryAddress)) {
+        toast('أدخل اسم المستلم ورقم الهاتف وعنوان التوصيل', 'error');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-check-circle me-2"></i>إتمام البيع';
+        return;
+      }
 
       const body = {
         customer_id: customerId,
-        customer_name: customerName,
+        customer_name: isDelivery ? deliveryName : customerName,
         customer_type: customer.customer_type || 'cash',
-        customer_phone: customer.phone || '',
-        customer_address: customer.address || '',
+        customer_phone: isDelivery ? deliveryPhone : (customer.phone || ''),
+        customer_address: isDelivery ? deliveryAddress : (customer.address || ''),
+        notes: isDelivery ? 'طلب دليفري' : '',
+        order_type: orderType,
         items: cart.map(i => ({ product_id: i.product.id, quantity: i.qty, unit_price: i.unit_price, product_name: i.product.name })),
         discount: discount,
         total,
@@ -1141,6 +1192,7 @@
       <div class="receipt-divider"></div>
 
       <div class="receipt-info">
+        <div class="ri-full"><span>نوع الطلب</span><b>${body.order_type === 'delivery' ? 'دليفري' : 'داخل المحل'}</b></div>
         <div class="ri-cell"><span>نوع العميل</span><b>${custTypeLabel}</b></div>
         <div class="ri-cell"><span>المستخدم</span><b>${cashierName || '-'}</b></div>
         <div class="ri-full"><span>التاريخ</span><b>${date}</b></div>

@@ -1,5 +1,14 @@
 const db = require('../config/db');
 
+const MONTHS_AR = [
+  'يناير', 'فبراير', 'مارس', 'إبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
+];
+
+function roundMoney(value) {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
 class Dashboard {
   static async buildData({isAdmin,userId}) {
     const rows=await this.getRows({isAdmin,userId});

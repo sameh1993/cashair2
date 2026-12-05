@@ -34,6 +34,9 @@ const pool = mysql.createPool({
   ...dbConfig,
 });
 
+// تُستخدم عند فتح اتصال منفصل (مثل استعادة النسخة الاحتياطية) بنفس إعدادات الاتصال.
+pool.config = dbConfig;
+
 console.log(`ℹ️ Database target: ${dbConfig.host || '<missing-host>'}:${dbConfig.port} / ${dbConfig.database || '<missing-db>'}`);
 
 pool.getConnection()

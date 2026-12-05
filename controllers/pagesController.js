@@ -1,6 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const { validationResult } = require('express-validator');
 const Dashboard = require('../models/Dashboard');
+const Backup = require('../models/Backup');
 
 // @desc    render the login page or redirect an authenticated user
 // @route   GET /
@@ -37,7 +38,11 @@ exports.renderInvoicesPage = asyncHandler(async (req, res, next) => res.status(2
 // @desc    render the settings page
 // @route   GET /settings
 // @access  private
-exports.renderSettingsPage = asyncHandler(async (req, res, next) => res.status(200).render('settings', { user: req.session.user }));
+exports.renderSettingsPage = asyncHandler(async (req, res, next) => {
+  const user = req.session.user;
+  const backups = user?.role === 'admin' ? await Backup.list() : [];
+  return res.status(200).render('settings', { user, backups });
+});
 
 // @desc    render the returns page
 // @route   GET /returns

@@ -79,13 +79,17 @@ class Invoice {
     const conn=await db.getConnection();
     try {
       await conn.beginTransaction();
-      const [result]=await conn.query(`INSERT INTO invoices (invoice_number,total,discount,net_total,paid_amount,change_amount,payment_method,items_count,notes,cashier_id,customer_id,customer_name,customer_phone,customer_address) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [invoiceNumber,data.total,data.discount,data.netTotal,data.paidAmount,data.changeAmount,data.paymentMethod,data.items.length,data.notes,userId,data.customerId,data.customerName,data.customerPhone,data.customerAddress]);
+      const [result]=await conn.query(`INSERT INTO invoices (invoice_number,total,discount,net_total,paid_amount,change_amount,payment_method,items_count,notes,cashier_id,customer_id,customer_name,customer_phone,customer_address,order_type,manufacturing_cost,delivery_fee,delivery_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [invoiceNumber,data.total,data.discount,data.netTotal,data.paidAmount,data.changeAmount,data.paymentMethod,data.items.length,data.notes,userId,data.customerId,data.customerName,data.customerPhone,data.customerAddress,data.orderType||'local',data.manufacturingCost||0,data.deliveryFee||0,data.deliveryStatus||null]);
       const id=result.insertId;
       await this.insertItems(conn,id,data.items);
       const stockItems=this.stockItems(data.items);
       await this.deductStock(conn,stockItems);
       await Inventory.recordMovement(conn,{type:'sale',invoiceId:id,items:stockItems,notes:`فاتورة مبيعات ${invoiceNumber}`,createdBy:userId});
+      if(data.orderType==='delivery' && Number(data.paidAmount)>0){
+        await conn.query(`INSERT INTO delivery_payments (invoice_id,amount,payment_method,notes,created_by) VALUES (?,?,?,?,?)`,
+          [id,data.paidAmount,data.paymentMethod||'cash','دفعة عند إنشاء طلب الدليفرى',userId]);
+      }
       await conn.commit();
       return {id,invoice_number:invoiceNumber,net_total:data.netTotal,change_amount:data.changeAmount};
     } catch(error) { await conn.rollback(); throw error; }
@@ -96,10 +100,11 @@ class Invoice {
     const conn=await db.getConnection();
     try {
       await conn.beginTransaction();
-      const params=[id]; let sql='SELECT id,invoice_number,cashier_id FROM invoices WHERE id=?';
+      const params=[id]; let sql='SELECT id,invoice_number,cashier_id,order_type FROM invoices WHERE id=?';
       if(!admin){sql+=' AND cashier_id=?';params.push(userId);} sql+=' FOR UPDATE';
       const [[invoice]]=await conn.query(sql,params);
       if(!invoice){const error=new Error('الفاتورة غير موجودة');error.status=404;throw error;}
+      if(invoice.order_type==='delivery'){const error=new Error('طلبات الدليفرى تُعدَّل من قسم الدليفرى');error.status=400;throw error;}
       const oldItems=await Inventory.replaceReferenceDocument(conn,{referenceId:id,items:this.stockItems(data.items),createdBy:userId});
       const fields=['total=?','discount=?','net_total=?','paid_amount=?','change_amount=?','payment_method=?','items_count=?','notes=?'];
       const values=[data.total,data.discount,data.netTotal,data.paidAmount,data.changeAmount,data.paymentMethod,data.items.length,data.notes];
@@ -119,8 +124,9 @@ class Invoice {
     const conn=await db.getConnection();
     try {
       await conn.beginTransaction();
-      const params=[id];let sql='SELECT id,invoice_number,cashier_id FROM invoices WHERE id=?';if(!admin){sql+=' AND cashier_id=?';params.push(userId);}sql+=' FOR UPDATE';
+      const params=[id];let sql='SELECT id,invoice_number,cashier_id,order_type,delivery_status FROM invoices WHERE id=?';if(!admin){sql+=' AND cashier_id=?';params.push(userId);}sql+=' FOR UPDATE';
       const [[invoice]]=await conn.query(sql,params);if(!invoice){const error=new Error('الفاتورة غير موجودة');error.status=404;throw error;}
+      if(invoice.order_type==='delivery'&&invoice.delivery_status==='settled'){const error=new Error('لا يمكن حذف طلب دليفرى تمت تسويته وإغلاقه');error.status=400;throw error;}
       const items=await Inventory.reverseDocument(conn,id);
       await Inventory.recordMovement(conn,{type:'sale_reversal',invoiceId:id,items,notes:`حذف فاتورة ${invoice.invoice_number}`,createdBy:userId});
       await conn.query('DELETE FROM invoice_items WHERE invoice_id=?',[id]);await conn.query('DELETE FROM invoices WHERE id=?',[id]);

@@ -92,7 +92,27 @@
       </div>
       <div class="card-body">
         <div class="chart-box"><canvas id="productsChart"></canvas></div>
-        <div id="topProductsList" class="mt-3"></div>
+        <div id="topProductsList" class="mt-3">
+          <% if (!topProducts.length) { %>
+          <div class="text-center text-muted small py-2">لا توجد مبيعات في آخر 30 يوم</div>
+          <% } else { %>
+          <% topProducts.slice(0, 5).forEach((product, index) => { %>
+          <div class="d-flex align-items-center gap-2 mb-2">
+            <span class="badge <%= index === 0 ? 'bg-warning text-dark' : index === 1 ? 'bg-secondary' : 'badge-cash' %>"><%= index + 1 %></span>
+            <div class="flex-grow-1">
+              <div class="d-flex justify-content-between small">
+                <span class="fw-600"><%= product.product_name %></span>
+                <span class="text-muted"><%= money(product.revenue) %></span>
+              </div>
+              <div class="progress" style="height:6px">
+                <div class="progress-bar bg-success" style="width:<%= Math.round((Number(product.qty) / topMax) * 100) %>%"></div>
+              </div>
+            </div>
+            <span class="fw-700 text-primary small"><%= product.qty %> قطعة</span>
+          </div>
+          <% }); %>
+          <% } %>
+        </div>
       </div>
     </div>
   </div>
@@ -169,27 +189,11 @@ function destroyChart(ch) { if (ch) { ch.destroy(); } }
 
 function money(n) { return fmt(n); }
 
-// ── التحميل الرئيسي ──
-async function loadDashboard() {
-  try {
-    const r = await fetch('/api/dashboard');
-    const { data } = await r.json();
-    if (!data) return;
+// ── بيانات السيرفر ──
+const dashboardData = <%- JSON.stringify(dashboard).replace(/</g, '\\u003c') %>;
 
-    document.getElementById('kpiToday').textContent = money(data.today.net_total);
-    document.getElementById('kpiTodaySub').textContent =
-      `${data.today.invoices_count} فاتورة • ${data.today.items} صنف`;
-    document.getElementById('kpiDebts').textContent = money(data.debts.customers);
-    document.getElementById('kpiSuppliers').textContent = money(data.debts.suppliers);
-    document.getElementById('kpiDrawer').textContent = money(data.drawer.balance);
-    drawerState = data.drawer;
-    document.getElementById('monthYear').textContent = data.year;
-
-    renderMonthly(data.monthly);
-    renderTopProducts(data.top_products);
-  } catch (e) {
-    toast('تعذر تحميل البيانات', 'error');
-  }
+function refreshDashboard() {
+  window.location.reload();
 }
 
 // ── مخطط مبيعات الأشهر ──
@@ -234,7 +238,6 @@ function renderMonthly(monthly) {
 function renderTopProducts(products) {
   destroyChart(productsChart);
 
-  const listEl = document.getElementById('topProductsList');
   if (!products || !products.length) {
     productsChart = new Chart(document.getElementById('productsChart').getContext('2d'), {
       type: 'bar',
@@ -242,7 +245,6 @@ function renderTopProducts(products) {
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { title: { display: true, text: 'لا توجد مبيعات في آخر 30 يوم' } } }
     });
-    listEl.innerHTML = '';
     return;
   }
 
@@ -274,51 +276,17 @@ function renderTopProducts(products) {
       }
     }
   });
-
-  // قائمة مصغرة لأفضل 5
-  const max = Math.max(...products.map(p => p.qty), 1);
-  const top5 = products.slice(0, 5);
-  listEl.innerHTML = top5.map((p, i) => `
-    <div class="d-flex align-items-center gap-2 mb-2">
-      <span class="badge ${i === 0 ? 'bg-warning text-dark' : i === 1 ? 'bg-secondary' : 'badge-cash'}">${i + 1}</span>
-      <div class="flex-grow-1">
-        <div class="d-flex justify-content-between small">
-          <span class="fw-600">${p.product_name}</span>
-          <span class="text-muted">${money(p.revenue)}</span>
-        </div>
-        <div class="progress" style="height:6px">
-          <div class="progress-bar bg-success" style="width:${(p.qty / max) * 100}%"></div>
-        </div>
-      </div>
-      <span class="fw-700 text-primary small">${p.qty} قطعة</span>
-    </div>`).join('');
 }
 
 // ── نقدية الدرج ──
-async function openDrawerModal() {
+function openDrawerModal() {
   document.getElementById('dOpening').value = '';
   document.getElementById('dIn').value = '';
   document.getElementById('dOut').value = '';
   document.getElementById('dNotes').value = '';
 
-  // جلب التحديث الأحدث لعرض التفاصيل
-  try {
-    const r = await fetch('/api/dashboard');
-    const { data } = await r.json();
-    if (data?.drawer) {
-      const dr = data.drawer;
-      const base = parseFloat(dr.opening_balance || 0) + parseFloat(dr.manual_in || 0) - parseFloat(dr.manual_out || 0);
-      document.getElementById('dBase').textContent = money(base);
-      document.getElementById('dCashSales').textContent   = money(dr.breakdown?.cash_sales || 0);
-      document.getElementById('dAccountPayments').textContent = money(dr.breakdown?.account_payments || 0);
-      document.getElementById('dRefunds').textContent      = money(dr.breakdown?.refunds || 0);
-      document.getElementById('dExpenses').textContent     = money(dr.breakdown?.expenses || 0);
-      document.getElementById('dTotal').textContent        = money(dr.balance);
-      document.getElementById('dAnchor').textContent      = `منذ: ${dr.anchor_date}`;
-      drawerState = dr;
-    }
-  } catch {}
-
+  // التفاصيل معروضة من السيرفر (SSR) — لا حاجة لجلبها مرة أخرى
+  drawerState = dashboardData.drawer;
   drawerModal.show();
 }
 
@@ -333,7 +301,7 @@ async function saveDrawer() {
     return toast('أدخل قيمة واحدة على الأقل', 'error');
 
   const r = await api('POST', '/api/dashboard/drawer', body);
-  if (r.success) { toast(r.message); drawerModal.hide(); loadDashboard(); }
+  if (r.success) { toast(r.message); window.location.reload(); }
   else toast(r.message, 'error');
 }
 
@@ -341,7 +309,10 @@ async function saveDrawer() {
 document.getElementById('dashDate').textContent =
   'ملخص اليوم — ' + new Date().toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-loadDashboard();
+document.querySelector('[data-action="refresh"]')?.addEventListener('click', refreshDashboard);
+
+renderMonthly(dashboardData.monthly);
+renderTopProducts(dashboardData.top_products);
 </script>
 
 <%- include('partials/foot') %>

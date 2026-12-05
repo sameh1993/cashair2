@@ -1,7 +1,10 @@
 const asyncHandler = require('express-async-handler');
 const bcrypt = require('bcryptjs');
+const fs = require('fs');
+const path = require('path');
 const Setting = require('../models/Setting');
 const User = require('../models/User');
+const Backup = require('../models/Backup');
 const { validationResult } = require('express-validator');
 
 function validationFailed(req, res) {
@@ -97,4 +100,80 @@ exports.updateShop = asyncHandler(async (req, res, next) => {
   const { shop_name, address, phone, phone2, tax_number, logo_url, invoice_note } = req.body;
   await Setting.updateShop({ shop_name, address, phone, phone2, tax_number, logo_url, invoice_note });
   return res.json({ success: true, message: 'تم حفظ بيانات المحل' });
+});
+
+// @desc    list database backup files
+// @route   GET /api/settings/backups
+// @access  private [ admin ]
+exports.listBackups = asyncHandler(async (req, res, next) => {
+  return res.json({ success: true, data: await Backup.list() });
+});
+
+// @desc    create a database backup file
+// @route   POST /api/settings/backups
+// @access  private [ admin ]
+exports.createBackup = asyncHandler(async (req, res, next) => {
+  const backup = await Backup.create();
+  return res.status(201).json({ success: true, message: 'تم إنشاء النسخة الاحتياطية', data: backup });
+});
+
+// @desc    download a database backup file
+// @route   GET /api/settings/backups/:file/download
+// @access  private [ admin ]
+exports.downloadBackup = asyncHandler(async (req, res, next) => {
+  const fullPath = Backup.resolveFile(req.params.file);
+  if (!fullPath) return res.status(400).json({ success: false, message: 'اسم ملف غير صالح' });
+  if (!fs.existsSync(fullPath)) return res.status(404).json({ success: false, message: 'النسخة الاحتياطية غير موجودة' });
+  return res.download(fullPath, path.basename(fullPath));
+});
+
+// @desc    delete a database backup file
+// @route   DELETE /api/settings/backups/:file
+// @access  private [ admin ]
+exports.removeBackup = asyncHandler(async (req, res, next) => {
+  const fullPath = Backup.resolveFile(req.params.file);
+  if (!fullPath) return res.status(400).json({ success: false, message: 'اسم ملف غير صالح' });
+  if (!fs.existsSync(fullPath)) return res.status(404).json({ success: false, message: 'النسخة الاحتياطية غير موجودة' });
+  await Backup.remove(fullPath);
+  return res.json({ success: true, message: 'تم حذف النسخة الاحتياطية' });
+});
+
+// @desc    restore the database from an uploaded .sql backup
+// @route   POST /api/settings/backups/restore
+// @access  private [ admin ]
+exports.restoreBackup = asyncHandler(async (req, res, next) => {
+  const buffer = Buffer.isBuffer(req.body) ? req.body : null;
+  if (!buffer || !buffer.length) {
+    return res.status(400).json({ success: false, message: 'لم يتم إرسال ملف النسخة الاحتياطية' });
+  }
+  if (buffer.length > Backup.maxRestoreBytes) {
+    return res.status(413).json({ success: false, message: 'حجم الملف أكبر من الحد المسموح (50 ميجابايت)' });
+  }
+
+  const saved = await Backup.saveUpload(buffer);
+
+  // التحقق من الملف قبل إنشاء نسخة الأمان حتى لا نُنشئ نسخًا عند رفع ملف غير صالح.
+  try {
+    await Backup.readSql(saved.fullPath);
+  } catch (error) {
+    await Backup.remove(saved.fullPath).catch(() => {});
+    return res.status(400).json({ success: false, message: `فشلت الاستعادة: ${error.message}` });
+  }
+
+  // نسخة أمان من الوضع الحالي قبل الاستبدال (لا تُفشل العملية لو تعذر إنشاؤها).
+  try {
+    await Backup.create();
+  } catch (error) {
+    console.warn('⚠️ تعذر إنشاء نسخة أمان قبل الاستعادة:', error.message);
+  }
+
+  try {
+    await Backup.restore(saved.fullPath);
+  } catch (error) {
+    await Backup.remove(saved.fullPath).catch(() => {});
+    return res.status(400).json({ success: false, message: `فشلت الاستعادة: ${error.message}` });
+  }
+
+  await Backup.remove(saved.fullPath).catch(() => {});
+  return res.json({ success: true, message: 'تمت استعادة النسخة الاحتياطية بنجاح' });
 });

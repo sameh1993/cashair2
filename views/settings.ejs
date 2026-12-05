@@ -1,5 +1,14 @@
 <%- include('partials/head', { title:'الإعدادات', page:'settings', user:user }) %>
 
+<%
+  const formatSize = (bytes) => {
+    const size = Number(bytes) || 0;
+    if (size >= 1048576) return `${(size / 1048576).toFixed(1)} م.ب`;
+    return `${Math.max(1, Math.round(size / 1024))} ك.ب`;
+  };
+  const formatDate = (value) => new Date(value).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' });
+%>
+
 <div class="mb-4">
   <h5 class="mb-0 fw-800">الإعدادات</h5>
   <small class="text-muted"><%= user?.role === 'admin' ? 'إعدادات النظام والمحل والمستخدمين' : 'تغيير كلمة مرور حسابك' %></small>
@@ -9,6 +18,7 @@
   <% if (user?.role === 'admin') { %>
   <li class="nav-item"><a class="nav-link active" href="#" onclick="switchTab('shop',this)"><i class="bi bi-shop me-1"></i>بيانات المحل</a></li>
   <li class="nav-item"><a class="nav-link" href="#" onclick="switchTab('users',this)"><i class="bi bi-people me-1"></i>المستخدمون</a></li>
+  <li class="nav-item"><a class="nav-link" href="#" onclick="switchTab('backup',this)"><i class="bi bi-database-check me-1"></i>النسخ الاحتياطي</a></li>
   <li class="nav-item"><a class="nav-link" href="#" onclick="switchTab('password',this)"><i class="bi bi-lock me-1"></i>تغيير كلمة المرور</a></li>
   <% } else { %>
   <li class="nav-item"><a class="nav-link active" href="#" onclick="switchTab('password',this)"><i class="bi bi-lock me-1"></i>تغيير كلمة المرور</a></li>
@@ -104,6 +114,63 @@
 </div>
 <% } %>
 
+<!-- ══ Tab: Backup ══ -->
+<% if (user?.role === 'admin') { %>
+<div id="tab-backup" style="display:none">
+  <div class="card mb-3" style="max-width:760px">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span><i class="bi bi-database-check text-primary me-1"></i> النسخ الاحتياطي لقاعدة البيانات</span>
+      <button class="btn btn-primary btn-sm" id="createBackupBtn" onclick="createBackup()">
+        <i class="bi bi-plus-lg me-1"></i>إنشاء نسخة الآن
+      </button>
+    </div>
+    <div class="card-body pb-0">
+      <small class="text-muted d-block mb-2">نسخة كاملة من بيانات التطبيق (بدون جلسات الدخول)، تُحفظ داخل مجلد <code>backups</code> على السيرفر.</small>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead><tr><th>الملف</th><th>الحجم</th><th>التاريخ</th><th></th></tr></thead>
+        <tbody>
+          <% if (!backups || !backups.length) { %>
+          <tr><td colspan="4" class="text-center text-muted py-3">لا توجد نسخ احتياطية بعد</td></tr>
+          <% } else { %>
+          <% backups.forEach((backup) => { %>
+          <tr>
+            <td class="text-break"><code><%= backup.file %></code></td>
+            <td class="text-nowrap"><%= formatSize(backup.size) %></td>
+            <td class="text-muted text-nowrap"><%= formatDate(backup.created_at) %></td>
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-outline-primary" href="/api/settings/backups/<%= encodeURIComponent(backup.file) %>/download" title="تنزيل">
+                <i class="bi bi-download"></i>
+              </a>
+              <button class="btn btn-sm btn-outline-danger ms-1" onclick="deleteBackup('<%= backup.file %>')" title="حذف">
+                <i class="bi bi-trash"></i>
+              </button>
+            </td>
+          </tr>
+          <% }); %>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" style="max-width:760px">
+    <div class="card-header"><i class="bi bi-arrow-counterclockwise text-danger me-1"></i> استعادة نسخة احتياطية</div>
+    <div class="card-body">
+      <div class="alert alert-warning py-2 small mb-3">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        الاستعادة تستبدل البيانات الحالية ببيانات النسخة المرفوعة ولا يمكن التراجع عنها. يُنصح بإنشاء نسخة جديدة قبل الاستعادة.
+      </div>
+      <input type="file" class="form-control mb-3" id="restoreFile" accept=".sql">
+      <button class="btn btn-danger" id="restoreBtn" onclick="restoreBackup()">
+        <i class="bi bi-arrow-counterclockwise me-1"></i>استعادة النسخة
+      </button>
+    </div>
+  </div>
+</div>
+<% } %>
+
 <!-- ══ Tab: Password ══ -->
 <div id="tab-password" style="<%= user?.role === 'admin' ? 'display:none' : '' %>">
   <div class="card" style="max-width:400px">
@@ -183,10 +250,11 @@ const userModal = new bootstrap.Modal(document.getElementById('userModal'));
 function switchTab(name, el) {
   document.querySelectorAll('.nav-tabs .nav-link').forEach(a=>a.classList.remove('active'));
   el.classList.add('active');
-  ['shop','users','password'].forEach(t=>{
+  ['shop','users','backup','password'].forEach(t=>{
     const tab = document.getElementById(`tab-${t}`);
     if (tab) tab.style.display = t===name?'':'none';
   });
+  if (history.replaceState) history.replaceState(null, '', `#${name}`);
   if (name==='users') loadUsers();
   return false;
 }
@@ -336,6 +404,68 @@ async function delUser(id, name) {
   else toast(r.message,'error');
 }
 
+// ── Backup ──
+async function createBackup() {
+  const btn = document.getElementById('createBackupBtn');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>جاري الإنشاء...';
+
+  const r = await api('POST', '/api/settings/backups');
+  if (r?.success) {
+    toast(r.message);
+    setTimeout(() => window.location.reload(), 700);
+  } else {
+    toast(r?.message || 'تعذر إنشاء النسخة الاحتياطية', 'error');
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+
+async function deleteBackup(file) {
+  if (!confirm(`حذف النسخة الاحتياطية "${file}"؟`)) return;
+  const r = await api('DELETE', `/api/settings/backups/${encodeURIComponent(file)}`);
+  if (r?.success) { toast(r.message); window.location.reload(); }
+  else toast(r?.message || 'تعذر حذف النسخة', 'error');
+}
+
+async function restoreBackup() {
+  const input = document.getElementById('restoreFile');
+  const file = input.files && input.files[0];
+  if (!file) return toast('اختر ملف نسخة احتياطية بصيغة .sql', 'error');
+  if (!file.name.toLowerCase().endsWith('.sql')) return toast('الملف يجب أن يكون بصيغة .sql', 'error');
+
+  if (!confirm(`سيتم استبدال كل البيانات الحالية ببيانات الملف "${file.name}". هل أنت متأكد؟`)) return;
+  if (!confirm('تأكيد أخير: لا يمكن التراجع عن الاستعادة. متابعة؟')) return;
+
+  const btn = document.getElementById('restoreBtn');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>جاري الاستعادة...';
+
+  try {
+    const res = await fetch('/api/settings/backups/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      credentials: 'same-origin',
+      body: file
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success) {
+      toast(data.message);
+      setTimeout(() => window.location.reload(), 900);
+    } else {
+      toast(data.message || 'تعذرت استعادة النسخة', 'error');
+      btn.disabled = false;
+      btn.innerHTML = original;
+    }
+  } catch (error) {
+    toast('تعذر رفع ملف النسخة الاحتياطية', 'error');
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
+}
+
 // ── Password ──
 async function changePassword() {
   const current = document.getElementById('pwdCurrent').value;
@@ -349,6 +479,14 @@ async function changePassword() {
     toast(r.message);
     ['pwdCurrent','pwdNew','pwdConfirm'].forEach(id=>document.getElementById(id).value='');
   } else toast(r.message,'error');
+}
+
+// استعادة التبويب المفتوح بعد إعادة تحميل الصفحة (مثلاً بعد إنشاء نسخة احتياطية).
+const initialTab = (location.hash || '').replace('#', '');
+if (initialTab) {
+  const initialLink = Array.from(document.querySelectorAll('.nav-tabs .nav-link'))
+    .find(link => (link.getAttribute('onclick') || '').includes(`'${initialTab}'`));
+  if (initialLink) switchTab(initialTab, initialLink);
 }
 
 if (isAdmin) loadShop();

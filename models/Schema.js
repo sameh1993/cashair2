@@ -421,6 +421,48 @@ static async ensureInvoicesCustomerColumns() {
   }
 }
 
+static async ensureDeliverySchema() {
+  const columns = [
+    { name: 'order_type',         def: "ENUM('local','delivery') NOT NULL DEFAULT 'local'" },
+    { name: 'manufacturing_cost', def: 'DECIMAL(10,2) NOT NULL DEFAULT 0' },
+    { name: 'delivery_fee',       def: 'DECIMAL(10,2) NOT NULL DEFAULT 0' },
+    { name: 'delivery_status',    def: "ENUM('preparing','delivered','settled') NULL" },
+    { name: 'delivered_at',       def: 'DATETIME NULL' },
+    { name: 'settled_at',         def: 'DATETIME NULL' },
+  ];
+
+  for (const col of columns) {
+    const [[row]] = await db.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'invoices' AND COLUMN_NAME = ?`,
+      [col.name]
+    );
+    if (!row) {
+      await db.query(`ALTER TABLE invoices ADD COLUMN \`${col.name}\` ${col.def}`);
+      console.log(`ℹ️ تمت إضافة عمود ${col.name} إلى جدول invoices`);
+    }
+  }
+
+  await db.query("UPDATE invoices SET delivery_status = 'preparing' WHERE delivery_status = 'new'");
+  await db.query("ALTER TABLE invoices MODIFY COLUMN delivery_status ENUM('preparing','delivered','settled') NULL");
+
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS delivery_payments (
+      id              INT PRIMARY KEY AUTO_INCREMENT,
+      invoice_id      INT NOT NULL,
+      amount          DECIMAL(10,2) NOT NULL,
+      payment_method  ENUM('cash','card','other') NOT NULL DEFAULT 'cash',
+      notes           VARCHAR(255) NULL,
+      created_by      INT NULL,
+      created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT fk_delivery_payments_invoice
+        FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+      CONSTRAINT fk_delivery_payments_user
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    )
+  `);
+}
+
 static async ensureDefaultSettings() {
   const settings = [
     ['shop_name', 'محلي'],
@@ -449,6 +491,7 @@ static async ensureSchema() {
   await this.ensureOtherTables();
   await this.ensureStockMovementsMigration();
   await this.ensureInvoicesCustomerColumns();
+  await this.ensureDeliverySchema();
   await this.ensureDefaultSettings();
 }
 
