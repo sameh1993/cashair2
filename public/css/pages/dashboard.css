@@ -1,0 +1,18 @@
+.chart-box {
+  height: 300px;
+  position: relative;
+}
+
+@media (max-width: 768px) {
+  .chart-box {
+    height: 240px;
+  }
+
+  .kpi-card {
+    padding: 12px 14px;
+  }
+
+  .kpi-value {
+    font-size: 1.15rem;
+  }
+}

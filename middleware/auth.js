@@ -10,4 +10,9 @@ function requireAdmin(req, res, next) {
   return res.status(403).json({ success: false, message: 'غير مصرح - صلاحيات المدير مطلوبة' });
 }
 
-module.exports = { requireAuth, requireAdmin };
+function requirePageSession(req, res, next) {
+  if (req.session && req.session.user) return next();
+  return res.redirect('/');
+}
+
+module.exports = { requireAuth, requireAdmin, requirePageSession };

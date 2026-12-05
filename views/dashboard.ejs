@@ -1,0 +1,347 @@
+<%- include('partials/head', { title:'الرئيسية', page:'dashboard', user:user }) %>
+<link rel="stylesheet" href="/css/pages/dashboard.css">
+
+<%
+  const money = (value) => `${Number(value || 0).toLocaleString('ar-EG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })} ج`;
+  const drawer = dashboard.drawer;
+  const topProducts = dashboard.top_products || [];
+  const topMax = Math.max(...topProducts.map((product) => Number(product.qty) || 0), 1);
+%>
+
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div>
+    <h5 class="mb-0 fw-800">لوحة التحكم</h5>
+    <small class="text-muted" id="dashDate"></small>
+  </div>
+  <button class="btn btn-sm btn-outline-primary" data-action="refresh">
+    <i class="bi bi-arrow-clockwise me-1"></i> تحديث
+  </button>
+</div>
+
+<!-- ══ Section 1: الإحصائيات ══ -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-green"><i class="bi bi-cash-stack"></i></div>
+      <div>
+        <div class="kpi-label">إجمالي مبيعات اليوم</div>
+        <div class="kpi-value text-primary" id="kpiToday"><%= money(dashboard.today.net_total) %></div>
+        <div class="small text-muted" id="kpiTodaySub"><%= dashboard.today.invoices_count %> فاتورة • <%= dashboard.today.items %> صنف</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-red"><i class="bi bi-people"></i></div>
+      <div>
+        <div class="kpi-label">ديون العملاء</div>
+        <div class="kpi-value" id="kpiDebts"><%= money(dashboard.debts.customers) %></div>
+        <div class="small text-muted">أرصدة أقساط مستحقة</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-amber"><i class="bi bi-truck"></i></div>
+      <div>
+        <div class="kpi-label">مستحقات الموردين</div>
+        <div class="kpi-value" id="kpiSuppliers"><%= money(dashboard.debts.suppliers) %></div>
+        <div class="small text-muted">مشتريات غير مسددة</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="kpi-card d-flex align-items-center gap-3" <%= user?.role==='admin' ? 'style="cursor:pointer" onclick="openDrawerModal()" title="إدارة نقدية الدرج"' : '' %>>
+      <div class="kpi-icon kpi-blue"><i class="bi bi-safe"></i></div>
+      <div class="flex-grow-1">
+        <div class="kpi-label">نقدية الدرج</div>
+        <div class="kpi-value" id="kpiDrawer"><%= money(drawer.balance) %></div>
+        <% if (user?.role === 'admin') { %>
+        <div class="small text-muted">اضغط للتعديل <i class="bi bi-pencil-square"></i></div>
+        <% } else { %>
+        <div class="small text-muted">تعديلها لمدير النظام فقط</div>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Section 2: التقارير (نصف / نصف) ══ -->
+<div class="row g-4">
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-header">
+        <i class="bi bi-bar-chart text-primary me-1"></i>
+        مبيعات أشهر السنة
+        <span class="badge badge-paid ms-1" id="monthYear"><%= dashboard.year %></span>
+      </div>
+      <div class="card-body">
+        <div class="chart-box"><canvas id="monthlyChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card h-100">
+      <div class="card-header">
+        <i class="bi bi-trophy-fill text-warning me-1"></i>
+        المنتجات الأكثر مبيعاً
+        <small class="text-muted">(آخر 30 يوم)</small>
+      </div>
+      <div class="card-body">
+        <div class="chart-box"><canvas id="productsChart"></canvas></div>
+        <div id="topProductsList" class="mt-3"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: نقدية الدرج -->
+<div class="modal fade" id="drawerModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-safe me-1"></i>إدارة نقدية الدرج</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <small class="text-muted d-block mb-3">رصيد الدرج يُحتسب تلقائياً = رصيد افتتاحي + مورودات نقدية (مبيعات نقدية وأقساط محصلة) − مصروفات نقدية (مصروفات ومرتجعات). التعديل مسموح لمدير النظام فقط.</small>
+
+        <!-- تفاصيل الاحتساب -->
+        <div class="card mb-3">
+          <div class="card-body p-3">
+            <table class="table table-sm mb-0 small">
+              <tbody>
+                <tr><td class="text-muted">الرصيد الافتتاحي (+ تعديلات يدوية)</td><td class="text-end fw-700" id="dBase"><%= money(Number(drawer.opening_balance) + Number(drawer.manual_in) - Number(drawer.manual_out)) %></td></tr>
+                <tr><td class="text-muted">مبيعات نقدية</td><td class="text-end fw-700 text-primary" id="dCashSales"><%= money(drawer.breakdown.cash_sales) %></td></tr>
+                <tr><td class="text-muted">سداد العملاء</td><td class="text-end fw-700 text-primary" id="dAccountPayments"><%= money(drawer.breakdown.account_payments) %></td></tr>
+                <tr><td class="text-muted">مرتجعات نقدية</td><td class="text-end fw-700 text-danger" id="dRefunds"><%= money(drawer.breakdown.refunds) %></td></tr>
+                <tr><td class="text-muted">المصروفات</td><td class="text-end fw-700 text-danger" id="dExpenses"><%= money(drawer.breakdown.expenses) %></td></tr>
+                <tr style="border-top:2px solid var(--border)">
+                  <td class="fw-800">الرصيد الحالي</td>
+                  <td class="text-end fw-800 text-primary" id="dTotal"><%= money(drawer.balance) %></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="text-muted small mt-1" id="dAnchor">منذ: <%= drawer.anchor_date %></div>
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-6">
+            <label class="form-label">الرصيد الافتتاحي (اليوم)</label>
+            <input type="number" step="0.01" class="form-control" id="dOpening" placeholder="0.00">
+          </div>
+          <div class="col-6">
+            <label class="form-label">إيداع نقدي (+)</label>
+            <input type="number" step="0.01" class="form-control" id="dIn" placeholder="0.00">
+          </div>
+          <div class="col-6">
+            <label class="form-label">سحب نقدي (−)</label>
+            <input type="number" step="0.01" class="form-control" id="dOut" placeholder="0.00">
+          </div>
+          <div class="col-6">
+            <label class="form-label">البيان</label>
+            <input type="text" class="form-control" id="dNotes" placeholder="مثال: رصيد بداية اليوم">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" onclick="saveDrawer()"><i class="bi bi-check2 me-1"></i>حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const drawerModal = new bootstrap.Modal(document.getElementById('drawerModal'));
+let monthlyChart = null;
+let productsChart = null;
+let drawerState = null;
+
+const AR_MONTHS = ['يناير','فبراير','مارس','إبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+
+function destroyChart(ch) { if (ch) { ch.destroy(); } }
+
+function money(n) { return fmt(n); }
+
+// ── التحميل الرئيسي ──
+async function loadDashboard() {
+  try {
+    const r = await fetch('/api/dashboard');
+    const { data } = await r.json();
+    if (!data) return;
+
+    document.getElementById('kpiToday').textContent = money(data.today.net_total);
+    document.getElementById('kpiTodaySub').textContent =
+      `${data.today.invoices_count} فاتورة • ${data.today.items} صنف`;
+    document.getElementById('kpiDebts').textContent = money(data.debts.customers);
+    document.getElementById('kpiSuppliers').textContent = money(data.debts.suppliers);
+    document.getElementById('kpiDrawer').textContent = money(data.drawer.balance);
+    drawerState = data.drawer;
+    document.getElementById('monthYear').textContent = data.year;
+
+    renderMonthly(data.monthly);
+    renderTopProducts(data.top_products);
+  } catch (e) {
+    toast('تعذر تحميل البيانات', 'error');
+  }
+}
+
+// ── مخطط مبيعات الأشهر ──
+function renderMonthly(monthly) {
+  destroyChart(monthlyChart);
+  const ctx = document.getElementById('monthlyChart').getContext('2d');
+  const labels = monthly.map(m => m.label);
+  const values = monthly.map(m => m.total);
+
+  monthlyChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'صافي المبيعات',
+        data: values,
+        backgroundColor: 'rgba(38,150,87,.75)',
+        hoverBackgroundColor: '#1a6b3c',
+        borderRadius: 6,
+        maxBarThickness: 34
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => money(c.parsed.y) } }
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { callback: v => v.toLocaleString('ar-EG') }
+        },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ── المنتجات الأكثر مبيعاً ──
+function renderTopProducts(products) {
+  destroyChart(productsChart);
+
+  const listEl = document.getElementById('topProductsList');
+  if (!products || !products.length) {
+    productsChart = new Chart(document.getElementById('productsChart').getContext('2d'), {
+      type: 'bar',
+      data: { labels: [], datasets: [] },
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { title: { display: true, text: 'لا توجد مبيعات في آخر 30 يوم' } } }
+    });
+    listEl.innerHTML = '';
+    return;
+  }
+
+  const ctx = document.getElementById('productsChart').getContext('2d');
+  productsChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: products.map(p => p.product_name),
+      datasets: [{
+        label: 'الكمية',
+        data: products.map(p => p.qty),
+        backgroundColor: 'rgba(245,158,11,.75)',
+        hoverBackgroundColor: '#d97706',
+        borderRadius: 6,
+        maxBarThickness: 22
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => `${fmt(c.parsed.x)} قطعة • ${money(products[c.dataIndex].revenue)}` } }
+      },
+      scales: {
+        x: { beginAtZero: true, ticks: { callback: v => v.toLocaleString('ar-EG') } },
+        y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+
+  // قائمة مصغرة لأفضل 5
+  const max = Math.max(...products.map(p => p.qty), 1);
+  const top5 = products.slice(0, 5);
+  listEl.innerHTML = top5.map((p, i) => `
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <span class="badge ${i === 0 ? 'bg-warning text-dark' : i === 1 ? 'bg-secondary' : 'badge-cash'}">${i + 1}</span>
+      <div class="flex-grow-1">
+        <div class="d-flex justify-content-between small">
+          <span class="fw-600">${p.product_name}</span>
+          <span class="text-muted">${money(p.revenue)}</span>
+        </div>
+        <div class="progress" style="height:6px">
+          <div class="progress-bar bg-success" style="width:${(p.qty / max) * 100}%"></div>
+        </div>
+      </div>
+      <span class="fw-700 text-primary small">${p.qty} قطعة</span>
+    </div>`).join('');
+}
+
+// ── نقدية الدرج ──
+async function openDrawerModal() {
+  document.getElementById('dOpening').value = '';
+  document.getElementById('dIn').value = '';
+  document.getElementById('dOut').value = '';
+  document.getElementById('dNotes').value = '';
+
+  // جلب التحديث الأحدث لعرض التفاصيل
+  try {
+    const r = await fetch('/api/dashboard');
+    const { data } = await r.json();
+    if (data?.drawer) {
+      const dr = data.drawer;
+      const base = parseFloat(dr.opening_balance || 0) + parseFloat(dr.manual_in || 0) - parseFloat(dr.manual_out || 0);
+      document.getElementById('dBase').textContent = money(base);
+      document.getElementById('dCashSales').textContent   = money(dr.breakdown?.cash_sales || 0);
+      document.getElementById('dAccountPayments').textContent = money(dr.breakdown?.account_payments || 0);
+      document.getElementById('dRefunds').textContent      = money(dr.breakdown?.refunds || 0);
+      document.getElementById('dExpenses').textContent     = money(dr.breakdown?.expenses || 0);
+      document.getElementById('dTotal').textContent        = money(dr.balance);
+      document.getElementById('dAnchor').textContent      = `منذ: ${dr.anchor_date}`;
+      drawerState = dr;
+    }
+  } catch {}
+
+  drawerModal.show();
+}
+
+async function saveDrawer() {
+  const body = {
+    opening_balance: parseFloat(document.getElementById('dOpening').value) || 0,
+    cash_in:         parseFloat(document.getElementById('dIn').value) || 0,
+    cash_out:        parseFloat(document.getElementById('dOut').value) || 0,
+    notes:           document.getElementById('dNotes').value
+  };
+  if (!body.opening_balance && !body.cash_in && !body.cash_out)
+    return toast('أدخل قيمة واحدة على الأقل', 'error');
+
+  const r = await api('POST', '/api/dashboard/drawer', body);
+  if (r.success) { toast(r.message); drawerModal.hide(); loadDashboard(); }
+  else toast(r.message, 'error');
+}
+
+// ── تهيئة الصفحة ──
+document.getElementById('dashDate').textContent =
+  'ملخص اليوم — ' + new Date().toLocaleDateString('ar-EG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+
+loadDashboard();
+</script>
+
+<%- include('partials/foot') %>

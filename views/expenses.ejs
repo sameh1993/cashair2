@@ -1,0 +1,261 @@
+<%- include('partials/head', { title:'المصروفات', page:'expenses', user:user }) %>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h5 class="mb-0 fw-800">المصروفات</h5>
+    <small class="text-muted">تسجيل ومتابعة كل المصروفات لحساب تقرير الأرباح والخسائر</small>
+  </div>
+  <button class="btn btn-primary" onclick="openExpenseModal()">
+    <i class="bi bi-plus me-1"></i>إضافة مصروف
+  </button>
+</div>
+
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-funnel text-primary"></i> الفترة</span>
+    <div class="d-flex gap-2 align-items-center">
+      <input type="date" class="form-control form-control-sm" id="expFrom" onchange="loadExpenses()">
+      <span class="text-muted">إلى</span>
+      <input type="date" class="form-control form-control-sm" id="expTo" onchange="loadExpenses()">
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <div class="col-6 col-md-3">
+        <div class="card bg-danger text-white text-center py-2">
+          <div class="fs-4 fw-bold" id="expTotal">0</div>
+          <small>إجمالي المصروفات</small>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card bg-secondary text-white text-center py-2">
+          <div class="fs-4 fw-bold" id="expCount">0</div>
+          <small>عدد العمليات</small>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card bg-info text-white text-center py-2">
+          <div class="fs-4 fw-bold" id="expAvg">0</div>
+          <small>متوسط اليوم</small>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card bg-warning text-dark text-center py-2">
+          <div class="fs-4 fw-bold" id="expCats">0</div>
+          <small>عدد الفئات</small>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-wallet2 text-primary me-1"></i> حركة المصروفات</div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>التاريخ</th>
+              <th>الفئة</th>
+              <th>البيان</th>
+              <th class="text-end">المبلغ</th>
+              <th>بواسطة</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="expBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header"><i class="bi bi-pie-chart text-primary me-1"></i> تحليل بالفئة</div>
+      <div class="card-body" id="expCategories"></div>
+    </div>
+    <div class="card mt-3">
+      <div class="card-header"><i class="bi bi-graph-up-arrow text-success me-1"></i> أثر المصروفات على الأرباح</div>
+      <div class="card-body" id="expImpact"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: إضافة مصروف -->
+<div class="modal fade" id="expenseModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title">إضافة مصروف</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-6">
+            <label class="form-label">الفئة <span class="text-danger">*</span></label>
+            <select class="form-select" id="eCategory">
+              <option value="">اختر...</option>
+              <option>إيجار</option>
+              <option>مرتبات</option>
+              <option>كهرباء وماء</option>
+              <option>مصاريف شحن</option>
+              <option>صيانة</option>
+              <option>تسويق وإعلان</option>
+              <option>مصاريف إدارية</option>
+              <option>أخرى</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label">المبلغ <span class="text-danger">*</span></label>
+            <input type="number" class="form-control" id="eAmount" placeholder="0.00" step="0.01" min="0">
+          </div>
+          <div class="col-6">
+            <label class="form-label">التاريخ <span class="text-danger">*</span></label>
+            <input type="date" class="form-control" id="eDate">
+          </div>
+          <div class="col-12">
+            <label class="form-label">البيان</label>
+            <input type="text" class="form-control" id="eDesc" placeholder="وصف المصروف">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" onclick="saveExpense()"><i class="bi bi-check2 me-1"></i>حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const expModal = new bootstrap.Modal(document.getElementById('expenseModal'));
+
+/* بما أن الـ API الحالي لا يرجع أسماء الموظفين، نجلب المستخدمين لعرض "بواسطة"
+   عند وجود created_by — نكتفي برقم بسيط بدون تجهيز إضافي لعدم وجود endpoint. */
+
+const today    = new Date();
+const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+const todayStr = today.toISOString().split('T')[0];
+const firstStr = firstDay.toISOString().split('T')[0];
+
+document.getElementById('expFrom').value = firstStr;
+document.getElementById('expTo').value   = todayStr;
+document.getElementById('eDate').value   = todayStr;
+
+async function loadExpenses() {
+  const from = document.getElementById('expFrom').value;
+  const to   = document.getElementById('expTo').value;
+  const r = await fetch(`/api/reports/expenses?from=${from}&to=${to}`);
+  const { data, total } = await r.json();
+
+  document.getElementById('expTotal').textContent = fmt(total);
+  document.getElementById('expCount').textContent = (data || []).length;
+
+  const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+  document.getElementById('expAvg').textContent = fmt(total / days);
+
+  const tb = document.getElementById('expBody');
+  if (!data.length) {
+    tb.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">لا توجد مصروفات في هذه الفترة</td></tr>';
+  } else {
+    tb.innerHTML = data.map((e, i) => `
+      <tr>
+        <td>${i+1}</td>
+        <td class="small">${fmtDate(e.expense_date)}</td>
+        <td><span class="badge badge-pending px-2">${e.category}</span></td>
+        <td class="small text-muted">${e.description || '—'}</td>
+        <td class="text-end fw-700 text-danger">${fmt(e.amount)}</td>
+        <td class="small text-muted">${e.created_by ? '#' + e.created_by : '—'}</td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-danger" onclick="delExpense(${e.id})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`).join('');
+  }
+
+  renderCategories(data);
+  renderImpact(total);
+}
+
+function renderCategories(data) {
+  const box = document.getElementById('expCategories');
+  const byCat = {};
+  (data || []).forEach(e => byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount));
+  const entries = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const total = entries.reduce((s, [,v]) => s + v, 0) || 1;
+
+  box.innerHTML = !entries.length
+    ? '<p class="text-muted mb-0">لا توجد بيانات</p>'
+    : entries.map(([cat, val]) => `
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="small">${cat}</span>
+          <span class="small fw-700">${fmt(val)}</span>
+        </div>
+        <div class="progress mb-2" style="height:6px">
+          <div class="progress-bar bg-danger" style="width:${(val/total*100).toFixed(1)}%"></div>
+        </div>`).join('')
+      + `<hr><div class="d-flex justify-content-between align-items-center">
+          <span class="fw-700">الإجمالي</span>
+          <span class="fw-800 text-danger">${fmt(total)}</span>
+        </div>`;
+}
+
+async function renderImpact(expenseTotal) {
+  const box = document.getElementById('expImpact');
+  if (!expenseTotal) { box.innerHTML = '<p class="text-muted mb-0">أضف مصروفات لعرض أثرها</p>'; return; }
+  try {
+    const r = await fetch('/api/reports/profit-loss');
+    const { data } = await r.json();
+    if (!data) { box.innerHTML = '<p class="text-muted mb-0">لا يوجد تقرير حالي</p>'; return; }
+    const profit = Number(data.net_profit);
+    box.innerHTML = `
+      <div class="d-flex justify-content-between mb-2">
+        <span>مجمل الربح (قبل المصروفات)</span>
+        <span class="fw-700">${fmt(data.gross_profit)}</span>
+      </div>
+      <div class="d-flex justify-content-between mb-2">
+        <span>المصروفات</span>
+        <span class="fw-700 text-danger">(${fmt(expenseTotal)})</span>
+      </div>
+      <hr>
+      <div class="d-flex justify-content-between">
+        <span class="fw-800">صافي الربح</span>
+        <span class="fw-800 ${profit >= 0 ? 'text-success' : 'text-danger'}">${fmt(profit)}</span>
+      </div>`;
+  } catch (_) { box.innerHTML = ''; }
+}
+
+function openExpenseModal() { expModal.show(); }
+
+async function saveExpense() {
+  const body = {
+    category:     document.getElementById('eCategory').value,
+    amount:       document.getElementById('eAmount').value,
+    expense_date: document.getElementById('eDate').value,
+    description:  document.getElementById('eDesc').value
+  };
+  if (!body.category || !body.amount || !body.expense_date)
+    return toast('يرجى ملء الحقول المطلوبة', 'error');
+
+  const r = await api('POST', '/api/reports/expenses', body);
+  if (r.success) {
+    toast(r.message);
+    expModal.hide();
+    document.getElementById('eCategory').value = '';
+    document.getElementById('eAmount').value = '';
+    document.getElementById('eDesc').value = '';
+    loadExpenses();
+  } else toast(r.message, 'error');
+}
+
+async function delExpense(id) {
+  if (!confirm('حذف هذا المصروف؟')) return;
+  const r = await api('DELETE', `/api/reports/expenses/${id}`);
+  if (r.success) { toast(r.message); loadExpenses(); }
+  else toast(r.message, 'error');
+}
+
+loadExpenses();
+</script>
+<%- include('partials/foot') %>

@@ -1,0 +1,381 @@
+<%- include('partials/head', { title:'الموردين', page:'suppliers', user:user }) %>
+
+<%
+  const money = (value) => Number(value || 0).toLocaleString('ar-EG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  const fmtDate = (value) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('ar-EG');
+  };
+%>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h5 class="mb-0 fw-800">الموردين</h5>
+    <small class="text-muted">إدارة الموردين ومتابعة مستحقاتهم</small>
+  </div>
+  <button class="btn btn-primary" data-action="new-supplier">
+    <i class="bi bi-truck me-1"></i> مورد جديد
+  </button>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-blue"><i class="bi bi-truck"></i></div>
+      <div>
+        <div class="kpi-label">إجمالي الموردين</div>
+        <div class="kpi-value" id="kpiSupTotal"><%= stats.total %></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-green"><i class="bi bi-check-circle"></i></div>
+      <div>
+        <div class="kpi-label">موردون نشطون</div>
+        <div class="kpi-value" id="kpiSupActive"><%= stats.active %></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-amber"><i class="bi bi-bag-check"></i></div>
+      <div>
+        <div class="kpi-label">إجمالي المشتريات</div>
+        <div class="kpi-value" id="kpiSupPurchases"><%= money(stats.purchases) %> ج</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-red"><i class="bi bi-cash-coin"></i></div>
+      <div>
+        <div class="kpi-label">إجمالي المستحقات</div>
+        <div class="kpi-value" id="kpiSupDues"><%= money(stats.dues) %> ج</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Search + Table -->
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-truck text-primary"></i> قائمة الموردين</span>
+    <div class="input-group input-group-sm" style="width:200px">
+      <input type="text" class="form-control" placeholder="بحث باسم أو تليفون..." id="supSearchInput" value="<%= filters.q %>">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>الاسم</th>
+          <th>التليفون</th>
+          <th>العنوان</th>
+          <th>مستحقاته</th>
+          <th>تاريخ الإضافة</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="supTableBody">
+        <% suppliers.forEach((s) => { %>
+          <tr data-id="<%= s.id %>" data-name="<%= s.name %>" data-phone="<%= s.phone || '' %>" data-active="<%= Number(s.active) === 0 ? 0 : 1 %>" data-purchased="<%= Number(s.purchased) || 0 %>" data-balance="<%= Number(s.balance) || 0 %>">
+            <td class="text-muted"><%= s.id %></td>
+            <td>
+              <strong><%= s.name %></strong>
+              <% if (Number(s.active) === 0) { %><span class="badge bg-secondary ms-1">موقوف</span><% } %>
+            </td>
+            <td><%= s.phone || '—' %></td>
+            <td class="text-muted small"><%= s.address || '—' %></td>
+            <td class="<%= Number(s.balance) > 0 ? 'fw-700 text-danger' : 'text-muted' %>">
+              <%= Number(s.balance) > 0 ? money(s.balance) : '—' %>
+            </td>
+            <td class="text-muted"><%= fmtDate(s.created_at) %></td>
+            <td>
+              <button class="btn btn-sm btn-outline-primary" data-action="detail" data-id="<%= s.id %>">
+                <i class="bi bi-eye"></i>
+              </button>
+              <a class="btn btn-sm btn-outline-success ms-1" href="/suppliers/<%= s.id %>/statement" title="كشف حساب">
+                <i class="bi bi-file-earmark-text"></i>
+              </a>
+              <button class="btn btn-sm btn-outline-secondary ms-1" data-action="edit" data-id="<%= s.id %>">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="btn btn-sm btn-outline-danger ms-1" data-action="delete" data-id="<%= s.id %>">
+                <i class="bi bi-trash"></i>
+              </button>
+            </td>
+          </tr>
+        <% }); %>
+        <tr id="supEmptyRow" <%= suppliers.length ? 'style="display:none"' : '' %>>
+          <td colspan="7" class="text-center text-muted py-4">لا يوجد موردون مطابقون</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal إضافة/تعديل مورد -->
+<div class="modal fade" id="supplierModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title" id="supplierModalTitle">مورد جديد</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="supEditId">
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label">الاسم <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="sName" placeholder="اسم المورد / الشركة">
+          </div>
+          <div class="col-6">
+            <label class="form-label">التليفون</label>
+            <input type="tel" class="form-control" id="sPhone" placeholder="01xxxxxxxxx">
+          </div>
+          <div class="col-6">
+            <label class="form-label">تليفون آخر</label>
+            <input type="tel" class="form-control" id="sPhone2" placeholder="01xxxxxxxxx">
+          </div>
+          <div class="col-12">
+            <label class="form-label">العنوان</label>
+            <input type="text" class="form-control" id="sAddress" placeholder="العنوان">
+          </div>
+          <div class="col-12">
+            <label class="form-label">الرقم الضريبي</label>
+            <input type="text" class="form-control" id="sTax" placeholder="الرقم الضريبي">
+          </div>
+          <div class="col-12">
+            <label class="form-label">ملاحظات</label>
+            <textarea class="form-control" id="sNotes" rows="2"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" data-action="save-supplier"><i class="bi bi-check2 me-1"></i>حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal تفاصيل مورد -->
+<div class="modal fade" id="supDetailModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-truck me-2"></i><span id="supDetailName"></span></h6>
+        <a class="btn btn-sm btn-outline-light ms-auto me-2" id="supDetailStatementLink" href="#">
+          <i class="bi bi-file-earmark-text me-1"></i>كشف حساب
+        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="supDetailBody">
+        <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="suppliersData"><%- JSON.stringify(suppliers).replace(/</g, '\\u003c') %></script>
+<script>
+const suppliersData = JSON.parse(document.getElementById('suppliersData').textContent);
+const suppliersById = new Map(suppliersData.map((supplier) => [Number(supplier.id), supplier]));
+let supDebTimer;
+const supplierModal   = new bootstrap.Modal(document.getElementById('supplierModal'));
+const supDetailModal  = new bootstrap.Modal(document.getElementById('supDetailModal'));
+
+function applySupFilters() {
+  const q = (document.getElementById('supSearchInput').value || '').trim().toLowerCase();
+  const rows = Array.from(document.querySelectorAll('#supTableBody tr[data-id]'));
+
+  let visible = 0;
+  let active = 0;
+  let purchases = 0;
+  let dues = 0;
+
+  rows.forEach((row) => {
+    const matches = !q
+      || row.dataset.name.toLowerCase().includes(q)
+      || (row.dataset.phone || '').includes(q);
+
+    row.style.display = matches ? '' : 'none';
+    if (!matches) return;
+
+    visible += 1;
+    if (row.dataset.active !== '0') active += 1;
+    purchases += parseFloat(row.dataset.purchased || 0);
+    dues += parseFloat(row.dataset.balance || 0);
+  });
+
+  document.getElementById('kpiSupTotal').textContent = visible;
+  document.getElementById('kpiSupActive').textContent = active;
+  document.getElementById('kpiSupPurchases').textContent = visible ? fmt(purchases) : '—';
+  document.getElementById('kpiSupDues').textContent = visible ? fmt(dues) : '—';
+
+  const emptyRow = document.getElementById('supEmptyRow');
+  if (emptyRow) emptyRow.style.display = visible ? 'none' : '';
+}
+
+function debounceSupFilter() {
+  clearTimeout(supDebTimer);
+  supDebTimer = setTimeout(applySupFilters, 250);
+}
+
+function openSupplierModal() {
+  document.getElementById('supEditId').value = '';
+  document.getElementById('sName').value     = '';
+  document.getElementById('sPhone').value    = '';
+  document.getElementById('sPhone2').value   = '';
+  document.getElementById('sAddress').value  = '';
+  document.getElementById('sTax').value      = '';
+  document.getElementById('sNotes').value    = '';
+  document.getElementById('supplierModalTitle').textContent = 'مورد جديد';
+  supplierModal.show();
+}
+
+function editSupplier(id) {
+  const data = suppliersById.get(Number(id));
+  if (!data) return;
+  document.getElementById('supEditId').value = id;
+  document.getElementById('sName').value     = data.name || '';
+  document.getElementById('sPhone').value    = data.phone || '';
+  document.getElementById('sPhone2').value   = data.phone2 || '';
+  document.getElementById('sAddress').value  = data.address || '';
+  document.getElementById('sTax').value      = data.tax_number || '';
+  document.getElementById('sNotes').value    = data.notes || '';
+  document.getElementById('supplierModalTitle').textContent = 'تعديل مورد';
+  supplierModal.show();
+}
+
+async function saveSupplier() {
+  const id   = document.getElementById('supEditId').value;
+  const body = {
+    name:       document.getElementById('sName').value.trim(),
+    phone:      document.getElementById('sPhone').value.trim(),
+    phone2:     document.getElementById('sPhone2').value.trim(),
+    address:    document.getElementById('sAddress').value.trim(),
+    tax_number: document.getElementById('sTax').value.trim(),
+    notes:      document.getElementById('sNotes').value.trim()
+  };
+  if (!body.name) { toast('الاسم مطلوب','error'); return; }
+
+  const r = await api(id?'PUT':'POST', id?`/api/suppliers/${id}`:'/api/suppliers', body);
+  if (r.success) {
+    toast(r.message);
+    supplierModal.hide();
+    setTimeout(() => location.reload(), 400);
+  } else {
+    toast(r.message,'error');
+  }
+}
+
+async function delSupplier(id) {
+  const data = suppliersById.get(Number(id));
+  if (!data) return;
+  if (!confirm(`حذف المورد "${data.name}"؟`)) return;
+  const r = await api('DELETE', `/api/suppliers/${id}`);
+  if (r.success) {
+    toast(r.message);
+    setTimeout(() => location.reload(), 400);
+  } else {
+    toast(r.message,'error');
+  }
+}
+
+async function showSupplierDetail(id) {
+  const supplier = suppliersById.get(Number(id));
+  document.getElementById('supDetailName').textContent = supplier ? supplier.name : '';
+  document.getElementById('supDetailStatementLink').href = `/suppliers/${id}/statement`;
+  document.getElementById('supDetailBody').innerHTML =
+    '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+  supDetailModal.show();
+
+  const r = await fetch(`/api/suppliers/${id}`);
+  const { data: detail } = await r.json();
+
+  document.getElementById('supDetailBody').innerHTML = `
+    <div class="row g-3 mb-3">
+      <div class="col-sm-3">
+        <div class="kpi-card">
+          <div class="kpi-label">إجمالي المشتريات</div>
+          <div class="kpi-value text-primary">${fmt(detail.purchased)}</div>
+        </div>
+      </div>
+      <div class="col-sm-3">
+        <div class="kpi-card">
+          <div class="kpi-label">إجمالي المرتجعات</div>
+          <div class="kpi-value text-warning">${fmt(detail.returned)}</div>
+        </div>
+      </div>
+      <div class="col-sm-3">
+        <div class="kpi-card">
+          <div class="kpi-label">إجمالي المسدد</div>
+          <div class="kpi-value text-success">${fmt(detail.paid)}</div>
+        </div>
+      </div>
+      <div class="col-sm-3">
+        <div class="kpi-card">
+          <div class="kpi-label">مستحقات له</div>
+          <div class="kpi-value ${parseFloat(detail.balance)>0?'text-danger':'text-primary'}">${fmt(detail.balance)}</div>
+        </div>
+      </div>
+    </div>
+    <div class="mb-3 small text-muted">
+      <span class="me-3"><i class="bi bi-telephone"></i> ${detail.phone||'—'}</span>
+      ${detail.phone2?`<span class="me-3"><i class="bi bi-telephone"></i> ${detail.phone2}</span>`:''}
+      ${detail.address?`<span class="me-3"><i class="bi bi-geo-alt"></i> ${detail.address}</span>`:''}
+      ${detail.tax_number?`<span class="me-3"><i class="bi bi-receipt"></i> ضريبي: ${detail.tax_number}</span>`:''}
+    </div>
+    <div class="card">
+      <div class="card-header"><i class="bi bi-box-arrow-in-down text-primary"></i> آخر أذون الإضافة والمرتجع</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead><tr><th>النوع</th><th>رقم المستند</th><th>عدد الأصناف</th><th>بواسطة</th><th>التاريخ</th></tr></thead>
+          <tbody>
+            ${(detail.documents||[]).map(d=>`
+              <tr>
+                <td>
+                  <span class="badge ${d.type==='purchase'?'badge-paid':'badge-pending'} px-2">
+                    ${d.type==='purchase'?'إذن إضافة':'مرتجع مورد'}
+                  </span>
+                </td>
+                <td><strong>${d.document_number}</strong></td>
+                <td>${d.items_count} صنف</td>
+                <td class="text-muted">${d.created_by_name||'—'}</td>
+                <td class="text-muted">${fmtDate(d.created_at)}</td>
+              </tr>`).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">لا يوجد أذون لهذا المورد</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+document.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-action]');
+  if (!trigger) return;
+
+  const action = trigger.dataset.action;
+  const id = Number(trigger.dataset.id);
+
+  if (action === 'new-supplier') openSupplierModal();
+  else if (action === 'save-supplier') saveSupplier();
+  else if (action === 'detail') showSupplierDetail(id);
+  else if (action === 'edit') editSupplier(id);
+  else if (action === 'delete') delSupplier(id);
+});
+
+document.getElementById('supSearchInput').addEventListener('input', debounceSupFilter);
+
+applySupFilters();
+</script>
+
+<%- include('partials/foot') %>

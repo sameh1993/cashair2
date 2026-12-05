@@ -1,0 +1,231 @@
+<%- include('partials/head', { title: title, page: page, user: user }) %>
+<link rel="stylesheet" href="/css/pages/statement.css">
+
+<%
+  const isCustomer = statement.kind === 'customer';
+  const party = statement.party || {};
+  const partyLabel = isCustomer ? 'عميل' : 'مورد';
+  const baseUrl = isCustomer ? `/customers/${party.id}/statement` : `/suppliers/${party.id}/statement`;
+  const backUrl = isCustomer ? '/customers' : '/suppliers';
+  const periodText = statement.from
+    ? `من ${statement.from} إلى ${statement.to}`
+    : `من بداية الحركة إلى ${statement.to}`;
+  const money = (value) => Number(value || 0).toLocaleString('ar-EG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  const fmtDate = (value) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleString('ar-EG', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+  const sourceMeta = {
+    invoice: { label: 'فاتورة', className: 'badge-cash' },
+    payment: { label: 'سداد', className: 'badge-paid' },
+    purchase: { label: 'مشتريات', className: 'badge-cash' },
+    return: { label: 'مرتجع', className: 'badge-overdue' }
+  };
+  const debitLabel = isCustomer ? 'مدين (فاتورة)' : 'مدين (مشتريات)';
+  const creditLabel = isCustomer ? 'دائن (سداد)' : 'دائن (مرتجع/سداد)';
+  const today = new Date();
+  const todayText = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const isCurrentPeriod = !statement.to || statement.to >= todayText;
+%>
+
+<div class="d-flex justify-content-between align-items-start gap-3 mb-3 no-print flex-wrap">
+  <div>
+    <h5 class="mb-1 fw-800">كشف حساب <%= partyLabel %></h5>
+    <div class="text-muted small">حركة الحساب والأرصدة خلال الفترة المحددة</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="<%= backUrl %>">
+      <i class="bi bi-arrow-right me-1"></i>رجوع
+    </a>
+    <button type="button" class="btn btn-primary" data-action="print">
+      <i class="bi bi-printer me-1"></i>طباعة
+    </button>
+  </div>
+</div>
+
+<div class="card mb-3 no-print">
+  <div class="card-body">
+    <form class="row g-2 align-items-end" method="GET" action="<%= baseUrl %>">
+      <div class="col-12 col-sm-5 col-lg-4">
+        <label class="form-label" for="from">من تاريخ</label>
+        <input type="date" class="form-control" id="from" name="from" value="<%= statement.from || '' %>">
+      </div>
+      <div class="col-12 col-sm-5 col-lg-4">
+        <label class="form-label" for="to">إلى تاريخ</label>
+        <input type="date" class="form-control" id="to" name="to" value="<%= statement.to || '' %>">
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-primary" type="submit">
+          <i class="bi bi-search me-1"></i>عرض
+        </button>
+      </div>
+      <div class="col-auto">
+        <a class="btn btn-outline-secondary" href="<%= baseUrl %>">كل الفترة</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card statement-sheet">
+  <div class="statement-sheet-head">
+    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+      <div>
+        <div class="statement-kicker">كشف حساب <%= partyLabel %></div>
+        <h5 class="statement-party-name mb-1"><%= party.name %></h5>
+        <div class="text-muted small">رقم الحساب: #<%= party.id %></div>
+      </div>
+      <div class="text-end small">
+        <div><span class="text-muted">الفترة:</span> <%= periodText %></div>
+        <div><span class="text-muted">تاريخ الطباعة:</span> <%= new Date().toLocaleString('ar-EG') %></div>
+      </div>
+    </div>
+
+    <div class="statement-party-meta">
+      <% if (party.phone) { %>
+        <span><i class="bi bi-telephone"></i> <%= party.phone %></span>
+      <% } %>
+      <% if (party.phone2) { %>
+        <span><i class="bi bi-telephone"></i> <%= party.phone2 %></span>
+      <% } %>
+      <% if (party.address) { %>
+        <span><i class="bi bi-geo-alt"></i> <%= party.address %></span>
+      <% } %>
+      <% if (isCustomer) { %>
+        <span>
+          <i class="bi bi-person-badge"></i>
+          <%= party.customer_type === 'credit' ? 'عميل آجل' : 'عميل نقدي' %>
+        </span>
+      <% } else if (party.tax_number) { %>
+        <span><i class="bi bi-receipt"></i> رقم ضريبي: <%= party.tax_number %></span>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="statement-body">
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-lg-3">
+        <div class="statement-summary">
+          <span>رصيد افتتاحي</span>
+          <strong><%= money(statement.openingBalance) %> ج.م</strong>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="statement-summary">
+          <span>إجمالي المدين</span>
+          <strong class="text-primary"><%= money(statement.totals.debit) %> ج.م</strong>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="statement-summary">
+          <span>إجمالي الدائن</span>
+          <strong class="text-success"><%= money(statement.totals.credit) %> ج.م</strong>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="statement-summary statement-summary-closing">
+          <span>رصيد ختامي</span>
+          <strong><%= money(statement.closingBalance) %> ج.م</strong>
+        </div>
+      </div>
+    </div>
+
+    <% if (Math.abs(statement.difference) > 0.005 && isCurrentPeriod) { %>
+      <div class="alert alert-warning py-2 small">
+        رصيد نهاية الكشف (<%= money(statement.closingBalance) %> ج.م) يختلف عن الرصيد الحالي في شاشة المديونيات
+        (<%= money(statement.accountBalance) %> ج.م) بفرق <%= money(statement.difference) %> ج.م.
+        راجع الحركات اليدوية أو دفعات الأقساط قبل الاعتماد على هذا الكشف.
+      </div>
+    <% } %>
+
+    <div class="table-responsive">
+      <table class="table statement-table mb-0">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>التاريخ</th>
+            <th>المستند</th>
+            <th>البيان</th>
+            <th class="text-end"><%= debitLabel %></th>
+            <th class="text-end"><%= creditLabel %></th>
+            <th class="text-end">الرصيد</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="statement-opening-row">
+            <td colspan="6">رصيد افتتاحي</td>
+            <td class="text-end"><%= money(statement.openingBalance) %></td>
+          </tr>
+
+          <% if (!statement.transactions.length) { %>
+            <tr>
+              <td colspan="7" class="text-center text-muted py-4">لا توجد حركات خلال الفترة المحددة</td>
+            </tr>
+          <% } %>
+
+          <% statement.transactions.forEach((tx) => { %>
+            <% const meta = sourceMeta[tx.source] || { label: tx.source, className: 'bg-secondary' }; %>
+            <tr>
+              <td class="text-muted"><%= tx.index %></td>
+              <td class="text-nowrap"><%= fmtDate(tx.happened_at) %></td>
+              <td>
+                <span class="statement-reference" dir="ltr"><%= tx.reference %></span>
+              </td>
+              <td>
+                <span class="badge <%= meta.className %> me-1"><%= meta.label %></span>
+                <span><%= tx.description %></span>
+                <% if (tx.notes) { %>
+                  <div class="small text-muted mt-1"><%= tx.notes %></div>
+                <% } %>
+                <% if (tx.created_by_name) { %>
+                  <div class="small text-muted">بواسطة: <%= tx.created_by_name %></div>
+                <% } %>
+              </td>
+              <td class="text-end"><%= tx.debit ? money(tx.debit) : '—' %></td>
+              <td class="text-end"><%= tx.credit ? money(tx.credit) : '—' %></td>
+              <td class="text-end fw-bold"><%= money(tx.balance) %></td>
+            </tr>
+          <% }); %>
+
+          <tr class="statement-closing-row">
+            <td colspan="6">رصيد ختامي</td>
+            <td class="text-end"><%= money(statement.closingBalance) %></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="4" class="text-end fw-bold">إجمالي الفترة</td>
+            <td class="text-end fw-bold"><%= money(statement.totals.debit) %></td>
+            <td class="text-end fw-bold"><%= money(statement.totals.credit) %></td>
+            <td class="text-end fw-bold"><%= money(statement.closingBalance) %></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="statement-note">
+      الرصيد = إجمالي المدين − إجمالي الدائن. الرصيد الموجب يعني مبلغًا مستحقًا
+      <%= isCustomer ? 'على العميل' : 'للمورد' %>.
+      <% if (statement.accountBalance !== statement.closingBalance) { %>
+        <span class="d-block mt-1">
+          الرصيد الحالي حسب شاشة المديونيات: <%= money(statement.accountBalance) %> ج.م.
+          <%= isCurrentPeriod ? '' : '(لا يشمل الحركات بعد نهاية الفترة)' %>
+        </span>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<script src="/js/pages/statement.js" defer></script>
+
+<%- include('partials/foot') %>

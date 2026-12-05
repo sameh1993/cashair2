@@ -1,34 +1,27 @@
 const session = require('express-session');
-const db = require('./db');
+const SessionModel = require('../models/Session');
 
 class MySqlSessionStore extends session.Store {
   constructor() {
     super();
-    this.ready = this.ensureTable();
+    /* لا نترك الوعد مرفوضًا بدون معالجة حتى لا ينهار السيرفر لو تعذر الاتصال بقاعدة البيانات
+       وقت الإقلاع؛ الأخطاء اللاحقة تُعالَج داخل كل دالة. */
+    this.ready = this.ensureTable().catch((error) => {
+      console.error('⚠️ تعذر تهيئة جدول الجلسات:', error.message);
+    });
   }
 
   async ensureTable() {
-    await db.query(`
-      CREATE TABLE IF NOT EXISTS sessions (
-        sid VARCHAR(128) PRIMARY KEY,
-        sess LONGTEXT NOT NULL,
-        expires BIGINT NOT NULL,
-        INDEX idx_sessions_expires (expires)
-      )
-    `);
+    await SessionModel.ensureTable();
   }
 
   async get(sid, callback) {
     try {
       await this.ready;
-      const [rows] = await db.query(
-        'SELECT sess, expires FROM sessions WHERE sid = ? LIMIT 1',
-        [sid]
-      );
+      const row = await SessionModel.findById(sid);
 
-      if (!rows.length) return callback(null, null);
+      if (!row) return callback(null, null);
 
-      const row = rows[0];
       if (Number(row.expires) <= Date.now()) {
         await this.destroy(sid, () => { });
         return callback(null, null);
@@ -45,12 +38,7 @@ class MySqlSessionStore extends session.Store {
     try {
       await this.ready;
       const expires = this.getExpires(sess);
-      await db.query(
-        `INSERT INTO sessions (sid, sess, expires)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE sess = VALUES(sess), expires = VALUES(expires)`,
-        [sid, JSON.stringify(sess), expires]
-      );
+      await SessionModel.save(sid, JSON.stringify(sess), expires);
       callback(null);
     } catch (error) {
       callback(error);
@@ -60,7 +48,7 @@ class MySqlSessionStore extends session.Store {
   async destroy(sid, callback) {
     try {
       await this.ready;
-      await db.query('DELETE FROM sessions WHERE sid = ?', [sid]);
+      await SessionModel.delete(sid);
       callback(null);
     } catch (error) {
       callback(error);
@@ -71,7 +59,7 @@ class MySqlSessionStore extends session.Store {
     try {
       await this.ready;
       const expires = this.getExpires(sess);
-      await db.query('UPDATE sessions SET expires = ? WHERE sid = ?', [expires, sid]);
+      await SessionModel.touch(sid, expires);
       callback(null);
     } catch (error) {
       callback(error);

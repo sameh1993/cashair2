@@ -5,7 +5,9 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "printer": "node printer-service.js",
+    "start:all": "node start-all.js"
   },
   "engines": {
     "node": "20.x"
@@ -17,8 +19,13 @@
     "dotenv": "^16.3.1",
     "ejs": "^5.0.2",
     "express": "^4.18.2",
+    "express-async-handler": "^1.2.0",
     "express-session": "^1.17.3",
-    "mysql2": "^3.6.5"
+    "express-validator": "^7.3.2",
+    "mysql2": "^3.6.5",
+    "pngjs": "^7.0.0",
+    "puppeteer-core": "^25.10.0",
+    "serialport": "^13.0.0"
   },
   "devDependencies": {
     "nodemon": "^3.0.2"

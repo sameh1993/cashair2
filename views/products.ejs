@@ -1,235 +1,241 @@
-<%- include('partials/head', { title: "المنتجات | نظام الكاشير", useVue: true, extraHead: "" }) %>
-<body>
-<div id="app" class="app-layout" v-cloak>
+<%- include('partials/head', { title:'الأصناف', page:'products', user:user }) %>
+<%
+  const list = Array.isArray(products) ? products : [];
+  const s = stats || {};
+  const cats = Array.isArray(categories) ? categories : [];
+  const money = (n) => Number(n || 0).toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ج';
+%>
 
-  <!-- Sidebar -->
-  <%- include('partials/sidebar', { activePage: 'products', logoSub: 'إدارة المنتجات' }) %>
-<!-- Main -->
-  <div class="main-content">
-    <%- include('partials/topbar', { content: `
-      <div class="topbar-title">📦 إدارة المنتجات</div>
-      <input type="text" class="form-control" style="width:220px;" placeholder="🔍 بحث..." v-model="search">
-      <button class="btn btn-primary" @click="openAdd">+ إضافة منتج</button>
-    ` }) %>
-    <div class="page-body">
+<link rel="stylesheet" href="/css/pages/products.css">
+<div class="d-flex justify-content-between align-items-center mb-4 prod-title-row">
+  <div>
+    <h5 class="mb-0 fw-800">الأصناف</h5>
+    <small class="text-muted">إدارة المنتجات والأسعار والمخزون</small>
+  </div>
+  <button class="btn btn-primary" id="addProductBtn" <% if (user?.role !== 'admin') { %>style="display:none"<% } %>>
+    <i class="bi bi-plus-lg me-1"></i> صنف جديد
+  </button>
+</div>
 
-      <div class="card">
-        <div class="card-header">
-          <h5>قائمة المنتجات ({{ filteredProducts.length }})</h5>
-          <div style="display:flex;gap:8px;">
-            <select class="form-control" style="width:auto;" v-model="filterActive">
-              <option value="">الكل</option>
-              <option value="1">نشط</option>
-              <option value="0">محذوف</option>
-            </select>
-          </div>
-        </div>
-        <div class="table-wrapper">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>اسم المنتج</th>
-                <th>التصنيف</th>
-                <th>الباركود</th>
-                <th>السعر</th>
-                <th>المخزون</th>
-                <th>الوحدة</th>
-                <th>الحالة</th>
-                <th>إجراءات</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="loading">
-                <td colspan="9" class="text-center" style="padding:40px;">
-                  <span class="spinner" style="width:24px;height:24px;border-color:#e2e8f0;border-top-color:var(--primary);"></span>
-                </td>
-              </tr>
-              <tr v-else-if="!filteredProducts.length">
-                <td colspan="9" class="text-center" style="padding:40px;color:#94a3b8;">لا توجد منتجات</td>
-              </tr>
-              <tr v-for="p in filteredProducts" :key="p.id">
-                <td class="text-muted" style="font-size:12px;">{{ p.id }}</td>
-                <td class="fw-bold">{{ p.name }}</td>
-                <td class="text-muted">{{ p.category || 'عام' }}</td>
-                <td style="font-size:12px;direction:ltr;text-align:right;color:#64748b;">{{ p.barcode || '-' }}</td>
-                <td class="fw-bold" style="color:var(--primary);">{{ currency }} {{ parseFloat(p.price).toFixed(2) }}</td>
-                <td>
-                  <span :class="p.stock <= 0 ? 'badge badge-danger' : p.stock <= 5 ? 'badge badge-warning' : 'badge badge-success'">
-                    {{ p.stock }}
-                  </span>
-                </td>
-                <td class="text-muted">{{ p.unit }}</td>
-                <td>
-                  <span :class="p.active ? 'badge badge-success' : 'badge badge-gray'">
-                    {{ p.active ? 'نشط' : 'محذوف' }}
-                  </span>
-                </td>
-                <td>
-                  <div style="display:flex;gap:4px;">
-                    <button class="btn btn-sm btn-outline" @click="openEdit(p)" title="تعديل">✏️</button>
-                    <button class="btn btn-sm btn-danger" @click="deleteProduct(p)" title="حذف">🗑</button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+<!-- KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-blue"><i class="bi bi-box-seam"></i></div>
+      <div><div class="kpi-label">إجمالي الأصناف</div><div class="kpi-value" id="kpiTotal"><%= s.total ?? list.length %></div></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-green"><i class="bi bi-check-circle"></i></div>
+      <div><div class="kpi-label">أصناف متاحة</div><div class="kpi-value" id="kpiAvail"><%= s.available ?? 0 %></div></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-red"><i class="bi bi-exclamation-triangle"></i></div>
+      <div><div class="kpi-label">نفذ من المخزون</div><div class="kpi-value" id="kpiOut"><%= s.out ?? 0 %></div></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-amber"><i class="bi bi-cash-stack"></i></div>
+      <div><div class="kpi-label">قيمة المخزون</div><div class="kpi-value" id="kpiValue"><%= money(s.value) %></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Table -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-box-seam text-primary"></i> قائمة الأصناف</span>
+    <div class="d-flex gap-2 flex-wrap">
+      <!-- <% if (user?.role === 'admin') { %>
+      <button class="btn btn-sm btn-outline-danger" id="delToggleBtn">
+        <i class="bi bi-trash3"></i> المحذوفة
+      </button>
+      <% } %> -->
+      <select class="form-select form-select-sm" style="width:120px" id="catFilter">
+        <option value="">كل الفئات</option>
+        <% cats.forEach((c) => { %><option value="<%= c %>"><%= c %></option><% }) %>
+      </select>
+      <div class="input-group input-group-sm" style="width:180px">
+        <input type="search" name="product-search" class="form-control" placeholder="بحث..." id="searchInput" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
       </div>
     </div>
   </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>#</th><th>الصنف</th><th>الباركود</th><th>الفئة</th>
+          <th>سعر التكلفة</th><th>سعر البيع</th><th>المخزون</th><th>الوحدة</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <% if (!list.length) { %>
+        <tr><td colspan="9" class="text-center text-muted py-4">لا توجد أصناف — اضغط «صنف جديد» للإضافة</td></tr>
+        <% } %>
+        <% list.forEach((p) => {
+             const stock = Number(p.stock);
+             const min = Number(p.min_quantity || 5);
+             const badge = stock <= 0 ? 'bg-danger' : stock <= min ? 'bg-warning text-dark' : 'badge-paid';
+        %>
+        <tr>
+          <td class="text-muted"><%= p.id %></td>
+          <td>
+            <strong><%= p.name %></strong>
+            <% if (p.description) { %><br><small class="text-muted"><%= p.description %></small><% } %>
+          </td>
+          <td class="text-muted small"><%= p.barcode || '—' %></td>
+          <td><% if (p.category) { %><span class="badge badge-cash px-2"><%= p.category %></span><% } else { %>—<% } %></td>
+          <td class="text-muted"><%= money(p.cost_price) %></td>
+          <td class="fw-700 text-primary"><%= money(p.price) %></td>
+          <td>
+            <span class="badge <%= badge %> px-2">
+              <%= p.stock %> <%= p.unit || 'قطعة' %>
+            </span>
+          </td>
+          <td class="text-muted small"><%= p.unit || 'قطعة' %></td>
+          <td>
+            <% if (user?.role === 'admin') { %>
+            <button class="btn btn-sm btn-outline-secondary" data-action="stock" data-id="<%= p.id %>" data-name="<%= p.name %>" title="تعديل مخزون">
+              <i class="bi bi-boxes"></i>
+            </button>
+            <button class="btn btn-sm btn-outline-primary ms-1" data-action="edit" data-id="<%= p.id %>" title="تعديل الصنف">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <button class="btn btn-sm btn-outline-danger ms-1" data-action="delete" data-id="<%= p.id %>" data-name="<%= p.name %>" title="حذف الصنف">
+              <i class="bi bi-trash"></i>
+            </button>
+            <% } else { %><span class="text-muted small">—</span><% } %>
+          </td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
 
-  <!-- Modal -->
-  <div class="modal-overlay" v-if="showModal" @click.self="showModal=false">
-    <div class="modal-box">
+<!-- Modal إضافة/تعديل -->
+<div class="modal fade" id="prodModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
       <div class="modal-header">
-        <h5>{{ editMode ? '✏️ تعديل المنتج' : '➕ إضافة منتج جديد' }}</h5>
-        <button class="btn-close" @click="showModal=false">✕</button>
+        <h6 class="modal-title" id="modalTitle">صنف جديد</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div class="form-group" style="grid-column:1/-1;">
-            <label class="form-label">اسم المنتج *</label>
-            <input type="text" class="form-control" v-model="form.name" placeholder="مثال: مياه معدنية 500ml">
+        <input type="hidden" id="editId">
+        <div class="row g-3">
+          <div class="col-md-8">
+            <label class="form-label">اسم الصنف <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="fName">
           </div>
-          <div class="form-group">
-            <label class="form-label">التصنيف *</label>
-            <input type="text" class="form-control" v-model.trim="form.category" placeholder="مثال: مشروبات">
+          <div class="col-md-4">
+            <label class="form-label">الباركود
+              <span class="text-muted small fw-normal">(اكتبه أو امسحه بالسكانر)</span>
+            </label>
+            <div class="input-group">
+              <input type="text" class="form-control" id="fBarcode" placeholder="امسح الباركود أو اكتبه" autocomplete="off">
+              <span class="input-group-text" role="button" id="scanBarcodeBtn" title="امسح الباركود">
+                <i class="bi bi-upc-scan"></i>
+              </span>
+            </div>
+            <span class="form-text small" id="barcodeScanHint" style="display:none"></span>
           </div>
-          <div class="form-group">
-            <label class="form-label">الوحدة</label>
-            <input type="text" class="form-control" v-model="form.unit" placeholder="قطعة / كيلو / لتر">
+          <div class="col-md-4">
+            <label class="form-label">الفئة</label>
+            <input type="text" class="form-control" id="fCategory" list="catList">
+            <datalist id="catList">
+              <% cats.forEach((c) => { %><option value="<%= c %>"></option><% }) %>
+            </datalist>
           </div>
-          <div class="form-group">
-            <label class="form-label">الباركود</label>
-            <input type="text" class="form-control" v-model="form.barcode" placeholder="اختياري" style="direction:ltr;">
-          </div>
-          <div class="form-group">
-            <label class="form-label">السعر *</label>
-            <input type="number" class="form-control" v-model.number="form.price" min="0" step="0.01" style="direction:ltr;">
-          </div>
-          <div class="form-group">
-            <label class="form-label">المخزون</label>
-            <input type="number" class="form-control" v-model.number="form.stock" min="0" step="0.001" style="direction:ltr;">
-            <div class="text-muted" style="font-size:11px;margin-top:4px;">
-              تعديل الرصيد من هنا ينفذ كتسوية على المخزن الرئيسي.
+          <div class="col-md-4">
+            <label class="form-label">سعر التكلفة</label>
+            <div class="input-group">
+              <input type="number" class="form-control" id="fCost" placeholder="0.00" step="0.01" min="0">
+              <span class="input-group-text">ج</span>
             </div>
           </div>
-          <div class="form-group" v-if="editMode" style="grid-column:1/-1;">
-            <label class="form-label">الحالة</label>
-            <select class="form-control" v-model="form.active">
-              <option :value="1">نشط</option>
-              <option :value="0">غير نشط</option>
+          <div class="col-md-4">
+            <label class="form-label">سعر البيع <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <input type="number" class="form-control" id="fPrice" placeholder="0.00" step="0.01" min="0">
+              <span class="input-group-text">ج</span>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">الكمية الحالية</label>
+            <input type="number" class="form-control" id="fQty" placeholder="0" step="any">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">الحد الأدنى للتنبيه</label>
+            <input type="number" class="form-control" id="fMinQty" placeholder="5">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">الوحدة</label>
+            <select class="form-select" id="fUnit">
+              <option value="قطعة">قطعة</option>
+              <option value="كيلو">كيلو</option>
+              <option value="لتر">لتر</option>
+              <option value="متر">متر</option>
+              <option value="علبة">علبة</option>
+              <option value="كرتون">كرتون</option>
             </select>
           </div>
-        </div>
-        <div v-if="formError" style="background:#fee2e2;color:#b91c1c;border-radius:8px;padding:10px;margin-top:8px;font-size:13px;">
-          {{ formError }}
+          <div class="col-12">
+            <label class="form-label">وصف</label>
+            <textarea class="form-control" id="fDesc" rows="2"></textarea>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-outline" @click="showModal=false">إلغاء</button>
-        <button class="btn btn-primary" @click="saveProduct" :disabled="saving">
-          <span v-if="!saving">{{ editMode ? 'حفظ التعديلات' : 'إضافة' }}</span>
-          <span v-else class="spinner" style="width:14px;height:14px;border-width:2px;"></span>
-        </button>
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" id="saveProductBtn"><i class="bi bi-check2 me-1"></i>حفظ</button>
       </div>
     </div>
   </div>
-
-  <div id="toast-container"></div>
 </div>
 
-<script src="/js/app.js"></script>
-<script>
-const { createApp, ref, computed, onMounted } = Vue;
+<!-- Modal تعديل المخزون -->
+<div class="modal fade" id="stockModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:360px">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title">تعديل المخزون</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="stockProdId">
+        <div class="mb-3">
+          <label class="form-label fw-700" id="stockProdName"></label>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">نوع العملية</label>
+          <select class="form-select" id="stockOp">
+            <option value="add">إضافة (وارد)</option>
+            <option value="sub">خصم (صادر)</option>
+            <option value="set">تعيين (جرد)</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">الكمية <span class="text-danger">*</span></label>
+          <input type="number" class="form-control" id="stockQty" min="0" step="any">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" id="saveStockBtn">تطبيق</button>
+      </div>
+    </div>
+  </div>
+</div>
 
-createApp({
-  setup() {
-    const products = ref([]);
-    const loading  = ref(true);
-    const search   = ref('');
-    const filterActive = ref('1');
-    const currency = ref('ج.م');
-
-    const showModal = ref(false);
-    const editMode  = ref(false);
-    const saving    = ref(false);
-    const formError = ref('');
-    const form = ref({ name:'', category:'عام', barcode:'', price:0, stock:0, unit:'قطعة', active:1 });
-
-    const filteredProducts = computed(() => {
-      let list = products.value;
-      if (filterActive.value !== '') list = list.filter(p => String(p.active) === filterActive.value);
-      const q = search.value.trim().toLowerCase();
-      if (!q) return list;
-      return list.filter(p => p.name.toLowerCase().includes(q) || (p.barcode && p.barcode.includes(q)));
-    });
-
-    async function loadProducts() {
-      loading.value = true;
-      const r = await fetch('/api/products/all');
-      const d = await r.json();
-      if (d.success) products.value = d.data;
-      loading.value = false;
-    }
-
-    async function loadSettings() {
-      const r = await fetch('/api/settings');
-      const d = await r.json();
-      if (d.success) currency.value = d.data.currency || 'ج.م';
-    }
-
-    function openAdd() {
-      form.value = { name:'', category:'عام', barcode:'', price:0, stock:0, unit:'قطعة', active:1 };
-      editMode.value = false; formError.value = '';
-      showModal.value = true;
-    }
-
-    function openEdit(p) {
-      form.value = { ...p, category: p.category || 'عام' };
-      editMode.value = true; formError.value = '';
-      showModal.value = true;
-    }
-
-    async function saveProduct() {
-      if (!form.value.name.trim()) { formError.value = 'اسم المنتج مطلوب'; return; }
-      if (!String(form.value.category || '').trim()) { formError.value = 'التصنيف مطلوب'; return; }
-      if (form.value.price < 0)    { formError.value = 'السعر يجب أن يكون صفر أو أكثر'; return; }
-      saving.value = true; formError.value = '';
-      const url    = editMode.value ? `/api/products/${form.value.id}` : '/api/products';
-      const method = editMode.value ? 'PUT' : 'POST';
-      const r = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(form.value) });
-      const d = await r.json();
-      saving.value = false;
-      if (d.success) {
-        showToast(d.message, 'success');
-        showModal.value = false;
-        await loadProducts();
-      } else {
-        formError.value = d.message || 'حدث خطأ';
-      }
-    }
-
-    async function deleteProduct(p) {
-      if (!confirm(`حذف المنتج "${p.name}"؟`)) return;
-      const r = await fetch(`/api/products/${p.id}`, { method: 'DELETE' });
-      const d = await r.json();
-      if (d.success) { showToast('تم الحذف', 'success'); await loadProducts(); }
-      else showToast(d.message, 'error');
-    }
-
-    function doLogout() { if (confirm('تسجيل الخروج؟')) logout(); }
-
-    onMounted(() => { loadProducts(); loadSettings(); });
-
-    return {
-      products, loading, search, filterActive, currency, filteredProducts,
-      showModal, editMode, saving, formError, form,
-      openAdd, openEdit, saveProduct, deleteProduct, doLogout,
-    };
-  }
-}).mount('#app');
+<script type="application/json" id="products-config">
+  <%- JSON.stringify({ isAdmin: user?.role === 'admin' }) %>
 </script>
-</body>
-</html>
+<script src="/js/pages/products.js" defer></script>
+
+<%- include('partials/foot') %>

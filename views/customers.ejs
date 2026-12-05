@@ -1,0 +1,380 @@
+<%- include('partials/head', { title:'العملاء', page:'customers', user:user }) %>
+
+<%
+  const money = (value) => Number(value || 0).toLocaleString('ar-EG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  const fmtDate = (value) => {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('ar-EG');
+  };
+%>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div>
+    <h5 class="mb-0 fw-800">العملاء</h5>
+    <small class="text-muted">إدارة قاعدة العملاء ومتابعة أرصدتهم</small>
+  </div>
+  <button class="btn btn-primary" data-action="new-customer">
+    <i class="bi bi-person-plus me-1"></i> عميل جديد
+  </button>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-blue"><i class="bi bi-people-fill"></i></div>
+      <div>
+        <div class="kpi-label">إجمالي العملاء</div>
+        <div class="kpi-value" id="kpiTotal"><%= stats.total %></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-amber"><i class="bi bi-credit-card"></i></div>
+      <div>
+        <div class="kpi-label">عملاء آجل</div>
+        <div class="kpi-value" id="kpiCredit"><%= stats.credit %></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-red"><i class="bi bi-wallet2"></i></div>
+      <div>
+        <div class="kpi-label">أرصدة مستحقة</div>
+        <div class="kpi-value" id="kpiOutstanding"><%= money(stats.outstanding) %> ج</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="kpi-card d-flex align-items-center gap-3">
+      <div class="kpi-icon kpi-green"><i class="bi bi-cash-stack"></i></div>
+      <div>
+        <div class="kpi-label">عملاء نقدي</div>
+        <div class="kpi-value" id="kpiCash"><%= stats.cash %></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Search + Table -->
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-people text-primary"></i> قائمة العملاء</span>
+    <div class="d-flex gap-2">
+      <select class="form-select form-select-sm" style="width:130px" id="typeFilter">
+        <option value="">الكل</option>
+        <option value="cash" <%= filters.type === 'cash' ? 'selected' : '' %>>نقدي</option>
+        <option value="credit" <%= filters.type === 'credit' ? 'selected' : '' %>>آجل</option>
+      </select>
+      <div class="input-group input-group-sm" style="width:200px">
+        <input type="search" name="customer-search" class="form-control" placeholder="بحث باسم أو تليفون..." id="searchInput" value="<%= filters.q %>" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+      </div>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>الاسم</th>
+          <th>التليفون</th>
+          <th>النوع</th>
+          <th>رصيد الأقساط</th>
+          <th>تاريخ الإضافة</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody">
+        <% customers.forEach((c) => { %>
+          <tr data-id="<%= c.id %>" data-name="<%= c.name %>" data-phone="<%= c.phone || '' %>" data-type="<%= c.customer_type %>" data-outstanding="<%= Number(c.outstanding) || 0 %>">
+            <td class="text-muted"><%= c.id %></td>
+            <td>
+              <strong><%= c.name %></strong>
+              <% if (Number(c.id) === 1) { %><span class="badge badge-cash ms-1">افتراضي</span><% } %>
+            </td>
+            <td><%= c.phone || '—' %></td>
+            <td>
+              <span class="badge <%= c.customer_type === 'credit' ? 'badge-pending' : 'badge-cash' %> px-2 py-1">
+                <%= c.customer_type === 'credit' ? 'آجل' : 'نقدي' %>
+              </span>
+            </td>
+            <td class="text-muted"><%= Number(c.outstanding) > 0 ? money(c.outstanding) : '—' %></td>
+            <td class="text-muted"><%= fmtDate(c.created_at) %></td>
+            <td>
+              <button class="btn btn-sm btn-outline-primary" data-action="detail" data-id="<%= c.id %>">
+                <i class="bi bi-eye"></i>
+              </button>
+              <a class="btn btn-sm btn-outline-success ms-1" href="/customers/<%= c.id %>/statement" title="كشف حساب">
+                <i class="bi bi-file-earmark-text"></i>
+              </a>
+              <% if (Number(c.id) > 1) { %>
+                <button class="btn btn-sm btn-outline-secondary ms-1" data-action="edit" data-id="<%= c.id %>">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger ms-1" data-action="delete" data-id="<%= c.id %>">
+                  <i class="bi bi-trash"></i>
+                </button>
+              <% } %>
+            </td>
+          </tr>
+        <% }); %>
+        <tr id="emptyRow" <%= customers.length ? 'style="display:none"' : '' %>>
+          <td colspan="7" class="text-center text-muted py-4">لا يوجد عملاء مطابقون</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal إضافة/تعديل عميل -->
+<div class="modal fade" id="customerModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title" id="customerModalTitle">عميل جديد</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editId">
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label">الاسم <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="fName" placeholder="اسم العميل">
+          </div>
+          <div class="col-6">
+            <label class="form-label">التليفون</label>
+            <input type="tel" class="form-control" id="fPhone" placeholder="01xxxxxxxxx">
+          </div>
+          <div class="col-6">
+            <label class="form-label">نوع العميل</label>
+            <select class="form-select" id="fType">
+              <option value="cash">نقدي</option>
+              <option value="credit">آجل</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label">العنوان</label>
+            <input type="text" class="form-control" id="fAddress" placeholder="العنوان">
+          </div>
+          <div class="col-12">
+            <label class="form-label">ملاحظات</label>
+            <textarea class="form-control" id="fNotes" rows="2"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" data-action="save-customer"><i class="bi bi-check2 me-1"></i>حفظ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal تفاصيل عميل -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-person-circle me-2"></i><span id="detailName"></span></h6>
+        <a class="btn btn-sm btn-outline-light ms-auto me-2" id="detailStatementLink" href="#">
+          <i class="bi bi-file-earmark-text me-1"></i>كشف حساب
+        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="detailBody">
+        <div class="text-center py-4"><div class="spinner-border text-primary"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="customersData"><%- JSON.stringify(customers).replace(/</g, '\\u003c') %></script>
+<script>
+const customersData = JSON.parse(document.getElementById('customersData').textContent);
+const customersById = new Map(customersData.map((customer) => [Number(customer.id), customer]));
+let debTimer;
+const customerModal = new bootstrap.Modal(document.getElementById('customerModal'));
+const detailModal   = new bootstrap.Modal(document.getElementById('detailModal'));
+
+function applyFilters() {
+  const searchInput = document.getElementById('searchInput');
+  let q = (searchInput.value || '').trim();
+  // Customer search supports names and phone numbers; ignore email autofill from the browser.
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q)) {
+    searchInput.value = '';
+    q = '';
+  }
+  q = q.toLowerCase();
+  const type = document.getElementById('typeFilter').value;
+  const rows = Array.from(document.querySelectorAll('#tableBody tr[data-id]'));
+
+  let visible = 0;
+  let credit = 0;
+  let cash = 0;
+  let outstanding = 0;
+
+  rows.forEach((row) => {
+    const matches = (!q
+      || row.dataset.name.toLowerCase().includes(q)
+      || (row.dataset.phone || '').includes(q))
+      && (!type || row.dataset.type === type);
+
+    row.style.display = matches ? '' : 'none';
+    if (!matches) return;
+
+    visible += 1;
+    if (row.dataset.type === 'credit') credit += 1;
+    if (row.dataset.type === 'cash' && row.dataset.id !== '1') cash += 1;
+    outstanding += parseFloat(row.dataset.outstanding || 0);
+  });
+
+  document.getElementById('kpiTotal').textContent = visible;
+  document.getElementById('kpiCredit').textContent = credit;
+  document.getElementById('kpiCash').textContent = cash;
+  document.getElementById('kpiOutstanding').textContent = visible ? fmt(outstanding) : '—';
+
+  const emptyRow = document.getElementById('emptyRow');
+  if (emptyRow) emptyRow.style.display = visible ? 'none' : '';
+}
+
+function debounceFilter() {
+  clearTimeout(debTimer);
+  debTimer = setTimeout(applyFilters, 250);
+}
+
+function openCustomerModal() {
+  document.getElementById('editId').value   = '';
+  document.getElementById('fName').value    = '';
+  document.getElementById('fPhone').value   = '';
+  document.getElementById('fAddress').value = '';
+  document.getElementById('fNotes').value   = '';
+  document.getElementById('fType').value    = 'cash';
+  document.getElementById('customerModalTitle').textContent = 'عميل جديد';
+  customerModal.show();
+}
+
+function editCustomer(id) {
+  const data = customersById.get(Number(id));
+  if (!data) return;
+  document.getElementById('editId').value   = id;
+  document.getElementById('fName').value    = data.name || '';
+  document.getElementById('fPhone').value   = data.phone || '';
+  document.getElementById('fAddress').value = data.address || '';
+  document.getElementById('fNotes').value   = data.notes || '';
+  document.getElementById('fType').value    = data.customer_type || 'cash';
+  document.getElementById('customerModalTitle').textContent = 'تعديل عميل';
+  customerModal.show();
+}
+
+async function saveCustomer() {
+  const id   = document.getElementById('editId').value;
+  const body = {
+    name:          document.getElementById('fName').value.trim(),
+    phone:         document.getElementById('fPhone').value.trim(),
+    address:       document.getElementById('fAddress').value.trim(),
+    customer_type: document.getElementById('fType').value,
+    notes:         document.getElementById('fNotes').value.trim()
+  };
+  if (!body.name) { toast('الاسم مطلوب','error'); return; }
+
+  const r = await api(id?'PUT':'POST', id?`/api/customers/${id}`:'/api/customers', body);
+  if (r.success) {
+    toast(r.message);
+    customerModal.hide();
+    setTimeout(() => location.reload(), 400);
+  } else {
+    toast(r.message,'error');
+  }
+}
+
+async function delCustomer(id) {
+  const data = customersById.get(Number(id));
+  if (!data) return;
+  if (!confirm(`حذف العميل "${data.name}"؟`)) return;
+  const r = await api('DELETE', `/api/customers/${id}`);
+  if (r.success) {
+    toast(r.message);
+    setTimeout(() => location.reload(), 400);
+  } else {
+    toast(r.message,'error');
+  }
+}
+
+async function showCustomerDetail(id) {
+  const data = customersById.get(Number(id));
+  const name = data ? data.name : '';
+  document.getElementById('detailName').textContent = name;
+  document.getElementById('detailStatementLink').href = `/customers/${id}/statement`;
+  document.getElementById('detailBody').innerHTML =
+    '<div class="text-center py-4"><div class="spinner-border text-primary"></div></div>';
+  detailModal.show();
+
+  const r = await fetch(`/api/customers/${id}`);
+  const { data: detail } = await r.json();
+
+  document.getElementById('detailBody').innerHTML = `
+    <div class="row g-3 mb-3">
+      <div class="col-sm-6">
+        <div class="kpi-card">
+          <div class="kpi-label">إجمالي مشتريات</div>
+          <div class="kpi-value text-primary">${detail.invoices?.length||0} فاتورة</div>
+        </div>
+      </div>
+      <div class="col-sm-6">
+        <div class="kpi-card">
+          <div class="kpi-label">إجمالي الرصيد المستحق</div>
+          <div class="kpi-value ${parseFloat(detail.outstanding)>0?'text-danger':'text-primary'}">
+            ${fmt(detail.outstanding)}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><i class="bi bi-receipt text-primary"></i> آخر الفواتير</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead><tr><th>#</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>طريقة الدفع</th><th>التاريخ</th></tr></thead>
+          <tbody>
+            ${(detail.invoices||[]).map(inv=>`
+              <tr>
+                <td>${inv.id}</td>
+                <td><strong>${fmt(inv.total)}</strong></td>
+                <td>${fmt(inv.paid_amount)}</td>
+                <td class="${Number(inv.net_total)-Number(inv.paid_amount)>0?'text-danger fw-bold':''}">${fmt(Math.max(0, Number(inv.net_total)-Number(inv.paid_amount)))}</td>
+                <td>${inv.payment_method||'نقدي'}</td>
+                <td class="text-muted">${fmtDate(inv.created_at)}</td>
+              </tr>`).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">لا يوجد فواتير</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+document.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-action]');
+  if (!trigger) return;
+
+  const action = trigger.dataset.action;
+  const id = Number(trigger.dataset.id);
+
+  if (action === 'new-customer') openCustomerModal();
+  else if (action === 'save-customer') saveCustomer();
+  else if (action === 'detail') showCustomerDetail(id);
+  else if (action === 'edit') editCustomer(id);
+  else if (action === 'delete') delCustomer(id);
+});
+
+document.getElementById('searchInput').addEventListener('input', debounceFilter);
+document.getElementById('typeFilter').addEventListener('change', applyFilters);
+
+applyFilters();
+</script>
+
+<%- include('partials/foot') %>

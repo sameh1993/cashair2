@@ -1,0 +1,19 @@
+/* ضمان عدم تدفق عناصر إدارة الأصناف خارج شاشة الموبايل */
+  .table-responsive {
+    max-width: 100%;
+  }
+  .prod-header-row {
+    flex-wrap: wrap;
+  }
+  @media (max-width: 768px) {
+    .prod-title-row {
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .kpi-card {
+      padding: 12px 14px;
+    }
+    .kpi-value {
+      font-size: 1.15rem;
+    }
+  }

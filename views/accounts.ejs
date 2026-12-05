@@ -1,0 +1,168 @@
+<%- include('partials/head', { title:'المديونيات والسداد', page:'accounts', user:user }) %>
+
+<%
+  const money = (value) => `${Number(value || 0).toLocaleString('ar-EG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })} ج.م`;
+%>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div><h5 class="mb-0 fw-800">المديونيات والسداد</h5><small class="text-muted">متابعة أرصدة العملاء والموردين وتسجيل السداد الجزئي</small></div>
+</div>
+
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-2">
+  <button class="btn <%= type === 'customer' ? 'btn-primary' : 'btn-outline-primary' %>" id="customerTab" data-action="type" data-type="customer"><i class="bi bi-people me-1"></i>مديونيات العملاء</button>
+  <button class="btn <%= type === 'supplier' ? 'btn-primary' : 'btn-outline-primary' %>" id="supplierTab" data-action="type" data-type="supplier"><i class="bi bi-truck me-1"></i>مستحقات الموردين</button>
+  <button class="btn btn-outline-secondary ms-auto" data-action="refresh"><i class="bi bi-arrow-clockwise me-1"></i>تحديث</button>
+</div></div>
+
+<div class="card">
+  <div class="card-header"><span id="listTitle"><%= type === 'customer' ? 'أرصدة العملاء' : 'مستحقات الموردين' %></span><span class="badge bg-secondary ms-auto" id="recordCount"><%= type === 'customer' ? customerAccounts.length : supplierAccounts.length %></span></div>
+  <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+    <thead><tr><th>الاسم</th><th>الهاتف</th><th>الرصيد المستحق</th><th class="text-end">إجراءات</th></tr></thead>
+    <tbody id="accountsBody">
+      <% customerAccounts.forEach((account) => { %>
+        <tr data-type="customer" data-id="<%= account.id %>" data-name="<%= account.name %>" data-balance="<%= Number(account.balance) || 0 %>" <%= type === 'customer' ? '' : 'style="display:none"' %>>
+          <td class="fw-bold"><%= account.name %></td>
+          <td><%= account.phone || '—' %></td>
+          <td class="<%= Number(account.balance) > 0 ? 'text-danger' : 'text-success' %> fw-bold"><%= money(account.balance) %></td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary" data-action="history" data-id="<%= account.id %>"><i class="bi bi-clock-history me-1"></i>سجل السداد</button>
+            <a class="btn btn-sm btn-outline-secondary ms-1" href="/customers/<%= account.id %>/statement" title="كشف حساب"><i class="bi bi-file-earmark-text"></i></a>
+            <% if (Number(account.balance) > 0) { %>
+              <button class="btn btn-sm btn-success ms-1" data-action="pay" data-id="<%= account.id %>"><i class="bi bi-cash me-1"></i>سداد</button>
+            <% } %>
+          </td>
+        </tr>
+      <% }); %>
+      <% supplierAccounts.forEach((account) => { %>
+        <tr data-type="supplier" data-id="<%= account.id %>" data-name="<%= account.name %>" data-balance="<%= Number(account.balance) || 0 %>" <%= type === 'supplier' ? '' : 'style="display:none"' %>>
+          <td class="fw-bold"><%= account.name %></td>
+          <td><%= account.phone || '—' %></td>
+          <td class="<%= Number(account.balance) > 0 ? 'text-danger' : 'text-success' %> fw-bold"><%= money(account.balance) %></td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary" data-action="history" data-id="<%= account.id %>"><i class="bi bi-clock-history me-1"></i>سجل السداد</button>
+            <a class="btn btn-sm btn-outline-secondary ms-1" href="/suppliers/<%= account.id %>/statement" title="كشف حساب"><i class="bi bi-file-earmark-text"></i></a>
+            <% if (Number(account.balance) > 0) { %>
+              <button class="btn btn-sm btn-success ms-1" data-action="pay" data-id="<%= account.id %>"><i class="bi bi-cash me-1"></i>سداد</button>
+            <% } %>
+          </td>
+        </tr>
+      <% }); %>
+      <tr id="accountsEmpty"><td colspan="4" class="text-center text-muted py-4">لا توجد حسابات</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="modal fade" id="paymentModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header"><h6 class="modal-title" id="paymentTitle">تسجيل سداد</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <div class="alert alert-light border d-flex justify-content-between"><span>الرصيد المستحق</span><strong id="paymentBalance">0.00 ج.م</strong></div>
+    <label class="form-label" for="paymentAmount">مبلغ السداد</label><input type="number" class="form-control mb-3" id="paymentAmount" min="0.01" step="0.01">
+    <label class="form-label" for="paymentMethod">طريقة الدفع</label><select class="form-select mb-3" id="paymentMethod"><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="other">أخرى</option></select>
+    <label class="form-label" for="paymentNotes">ملاحظات</label><input class="form-control" id="paymentNotes" placeholder="اختياري">
+    <div id="paymentHistory" class="mt-3"></div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button><button class="btn btn-success" id="submitPayment" data-action="save-payment"><i class="bi bi-check2 me-1"></i>تسجيل السداد</button></div>
+</div></div></div>
+
+<script type="application/json" id="accountsData"><%- JSON.stringify({ customer: customerAccounts, supplier: supplierAccounts }).replace(/</g, '\\u003c') %></script>
+<script>
+let accountType = '<%= type %>';
+let selectedAccount = null;
+const accountsByType = JSON.parse(document.getElementById('accountsData').textContent);
+const paymentModal = new bootstrap.Modal(document.getElementById('paymentModal'));
+const money = value => `${Number(value || 0).toLocaleString('ar-EG', {minimumFractionDigits:2, maximumFractionDigits:2})} ج.م`;
+
+function currentAccounts() {
+  return accountsByType[accountType] || [];
+}
+
+function renderType() {
+  document.getElementById('customerTab').className = accountType === 'customer' ? 'btn btn-primary' : 'btn btn-outline-primary';
+  document.getElementById('supplierTab').className = accountType === 'supplier' ? 'btn btn-primary' : 'btn btn-outline-primary';
+  document.getElementById('listTitle').textContent = accountType === 'customer' ? 'أرصدة العملاء' : 'مستحقات الموردين';
+
+  let visible = 0;
+  document.querySelectorAll('#accountsBody tr[data-type]').forEach((row) => {
+    const show = row.dataset.type === accountType;
+    row.style.display = show ? '' : 'none';
+    if (show) visible += 1;
+  });
+
+  document.getElementById('recordCount').textContent = visible;
+  document.getElementById('accountsEmpty').style.display = visible ? 'none' : '';
+}
+
+function setType(type) {
+  accountType = type === 'supplier' ? 'supplier' : 'customer';
+  renderType();
+  history.replaceState(null, '', `?type=${accountType}`);
+}
+
+function openPayment(id) {
+  selectedAccount = currentAccounts().find(account => Number(account.id) === Number(id));
+  if (!selectedAccount) return;
+  document.getElementById('paymentTitle').textContent = `سداد ${selectedAccount.name}`;
+  document.getElementById('paymentBalance').textContent = money(selectedAccount.balance);
+  document.getElementById('paymentAmount').value = '';
+  document.getElementById('paymentAmount').max = Number(selectedAccount.balance);
+  document.getElementById('paymentMethod').value = 'cash';
+  document.getElementById('paymentNotes').value = '';
+  document.getElementById('paymentHistory').innerHTML = '';
+  document.getElementById('submitPayment').style.display = '';
+  paymentModal.show();
+}
+
+async function showHistory(id) {
+  const account = currentAccounts().find(item => Number(item.id) === Number(id));
+  if (!account) return;
+  selectedAccount = account;
+  document.getElementById('paymentTitle').textContent = `سجل سداد ${account.name}`;
+  document.getElementById('paymentBalance').textContent = money(account.balance);
+  document.getElementById('paymentAmount').value = '';
+  document.getElementById('paymentNotes').value = '';
+  document.getElementById('submitPayment').style.display = Number(account.balance) > 0 ? '' : 'none';
+  document.getElementById('paymentHistory').innerHTML = '<div class="text-center text-muted">جارٍ التحميل...</div>';
+  paymentModal.show();
+  const response = await fetch(`/api/accounts/payments/${accountType}/${id}`);
+  const result = await response.json();
+  const history = result.data || [];
+  document.getElementById('paymentHistory').innerHTML = `<div class="fw-bold small mb-2">آخر عمليات السداد</div><div class="table-responsive"><table class="table table-sm"><thead><tr><th>المبلغ</th><th>الطريقة</th><th>التاريخ</th></tr></thead><tbody>${history.map(payment => `<tr><td>${money(payment.amount)}</td><td>${payment.payment_method === 'cash' ? 'نقدي' : payment.payment_method === 'card' ? 'بطاقة' : 'أخرى'}</td><td>${new Date(payment.created_at).toLocaleString('ar-EG')}</td></tr>`).join('') || '<tr><td colspan="3" class="text-center text-muted">لا توجد دفعات مسجلة</td></tr>'}</tbody></table></div>`;
+}
+
+async function savePayment() {
+  if (!selectedAccount) return;
+  const button = document.getElementById('submitPayment');
+  const amount = Number(document.getElementById('paymentAmount').value);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > Number(selectedAccount.balance)) return toast('أدخل مبلغًا صحيحًا لا يتجاوز الرصيد المستحق', 'error');
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/accounts/payments', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({party_type:accountType, party_id:selectedAccount.id, amount, payment_method:document.getElementById('paymentMethod').value, notes:document.getElementById('paymentNotes').value.trim()})});
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.message || 'تعذر تسجيل السداد');
+    toast(result.message);
+    paymentModal.hide();
+    setTimeout(() => location.reload(), 400);
+  } catch (error) { toast(error.message, 'error'); }
+  finally { button.disabled = false; }
+}
+
+document.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-action]');
+  if (!trigger) return;
+
+  const action = trigger.dataset.action;
+  const id = Number(trigger.dataset.id);
+
+  if (action === 'type') setType(trigger.dataset.type);
+  else if (action === 'refresh') location.reload();
+  else if (action === 'history') showHistory(id);
+  else if (action === 'pay') openPayment(id);
+  else if (action === 'save-payment') savePayment();
+});
+
+renderType();
+</script>
+<%- include('partials/foot') %>

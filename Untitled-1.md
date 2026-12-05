@@ -1,0 +1,1 @@
+You can create chainable route handlers for a route path by using app.route() in route files
