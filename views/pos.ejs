@@ -640,10 +640,10 @@
 
       <!-- Customer -->
       <div class="cart-customer">
-        <div class="pay-methods mb-2" role="tablist" aria-label="نوع الطلب">
+        <!-- <div class="pay-methods mb-2" role="tablist" aria-label="نوع الطلب">
           <button type="button" class="pay-btn active" id="orderLocalTab" role="tab" aria-selected="true" onclick="setOrderType('local')">🏬 داخل المحل</button>
           <button type="button" class="pay-btn" id="orderDeliveryTab" role="tab" aria-selected="false" onclick="setOrderType('delivery')">🛵 دليفري</button>
-        </div>
+        </div> -->
         <div class="d-flex gap-2 align-items-center">
           <select class="form-select form-select-sm" id="cartCustomer" style="flex:1" onchange="syncDeliveryCustomer()">
             <option value="1">عميل نقدي</option>
@@ -689,8 +689,8 @@
         </div>
         <div class="pay-methods">
           <button class="pay-btn active" id="pay-cash" onclick="setPayMethod('cash')"> 💵 نقدي</button>
-          <button class="pay-btn" id="pay-visa" onclick="setPayMethod('visa')"> 💳 فيزا</button>
-          <button class="pay-btn" id="pay-instapay" onclick="setPayMethod('instapay')"> 📲 انستاباي</button>
+          <!-- <button class="pay-btn" id="pay-visa" onclick="setPayMethod('visa')"> 💳 فيزا</button>
+          <button class="pay-btn" id="pay-instapay" onclick="setPayMethod('instapay')"> 📲 انستاباي</button> -->
           <button class="pay-btn" id="pay-credit" onclick="setPayMethod('credit')">🧾 سداد جزئي / آجل</button>
         </div>
 
@@ -808,6 +808,7 @@
 
       // Customers
       const custSel = document.getElementById('cartCustomer');
+      while (custSel.options.length > 1) custSel.remove(1);
       (custRes?.data || []).filter(c => c.id > 1).forEach(c => {
         const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; custSel.appendChild(o);
       });
@@ -817,10 +818,16 @@
     function setOrderType(type) {
       orderType = type === 'delivery' ? 'delivery' : 'local';
       const isDelivery = orderType === 'delivery';
-      document.getElementById('orderLocalTab').classList.toggle('active', !isDelivery);
-      document.getElementById('orderDeliveryTab').classList.toggle('active', isDelivery);
-      document.getElementById('orderLocalTab').setAttribute('aria-selected', String(!isDelivery));
-      document.getElementById('orderDeliveryTab').setAttribute('aria-selected', String(isDelivery));
+      const localTab = document.getElementById('orderLocalTab');
+      const deliveryTab = document.getElementById('orderDeliveryTab');
+      if (localTab) {
+        localTab.classList.toggle('active', !isDelivery);
+        localTab.setAttribute('aria-selected', String(!isDelivery));
+      }
+      if (deliveryTab) {
+        deliveryTab.classList.toggle('active', isDelivery);
+        deliveryTab.setAttribute('aria-selected', String(isDelivery));
+      }
       document.getElementById('deliveryFields').style.display = isDelivery ? '' : 'none';
       if (isDelivery) syncDeliveryCustomer();
     }
@@ -1040,6 +1047,9 @@
       document.getElementById('deliveryName').value = '';
       document.getElementById('deliveryPhone').value = '';
       document.getElementById('deliveryAddress').value = '';
+      document.getElementById('paidNow').value = '';
+      document.getElementById('paidMethod').value = 'cash';
+      setPayMethod('cash');
       setOrderType('local');
       renderCart();
     }

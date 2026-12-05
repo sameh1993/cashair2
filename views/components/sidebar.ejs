@@ -1,0 +1,46 @@
+<!-- Sidebar -->
+<nav id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-name">🏪 <span id="sidebarShopName">نظام الكاشير</span></div>
+    <div class="brand-sub">نظام إدارة المبيعات</div>
+  </div>
+  <div class="sidebar-nav">
+    <div class="nav-section">الرئيسية</div>
+    <a href="/dashboard" class="<%= locals.page === 'dashboard' ? 'active' : '' %>"><i class="bi bi-speedometer2"></i> لوحة التحكم</a>
+
+    <div class="nav-section">المبيعات</div>
+    <a href="/pos"       class="<%= locals.page === 'pos' ? 'active' : ''        %>"><i class="bi bi-cart3"></i> نقطة البيع</a>
+    <a href="/delivery"  class="<%= locals.page === 'delivery' ? 'active' : ''   %>"><i class="bi bi-scooter"></i> الدليفرى</a>
+    <a href="/invoices"  class="<%= locals.page === 'invoices' ? 'active' : ''   %>"><i class="bi bi-receipt"></i> الفواتير</a>
+    <a href="/returns"   class="<%= locals.page === 'returns' ? 'active' : ''    %>"><i class="bi bi-arrow-return-right"></i> المرتجعات</a>
+
+    <div class="nav-section">العملاء والموردين</div>
+    <a href="/customers"    class="<%= locals.page === 'customers' ? 'active' : ''   %>"><i class="bi bi-people"></i> العملاء</a>
+    <a href="/suppliers"    class="<%= locals.page === 'suppliers' ? 'active' : ''   %>"><i class="bi bi-truck"></i> الموردين</a>
+    <a href="/accounts" class="<%= locals.page === 'accounts' ? 'active' : '' %>"><i class="bi bi-cash-coin"></i> المديونيات والسداد</a>
+
+    <div class="nav-section">المخزون</div>
+    <a href="/products" class="<%= locals.page === 'products' ? 'active' : '' %>"><i class="bi bi-box-seam"></i> الأصناف</a>
+    <a href="/stock-add" class="<%= locals.page === 'stock-add' ? 'active' : ''  %>"><i class="bi bi-box-arrow-in-down"></i> إذن إضافة</a>
+    <a href="/stock-return" class="<%= locals.page === 'stock-return' ? 'active' : ''%>"><i class="bi bi-box-arrow-up"></i> إذن مرتجع</a>
+    <a href="/stock-movements" class="<%= locals.page === 'stock-movements' ? 'active' : ''%>"><i class="bi bi-arrow-left-right"></i> حركات الصنف</a>
+    <% if (locals.user?.role === 'admin') { %><a href="/stock-count" class="<%= locals.page === 'stock-count' ? 'active' : ''%>"><i class="bi bi-clipboard-check"></i> جرد المخزن</a><% } %>
+    <a href="/stock-report" class="<%= locals.page === 'stock-report' ? 'active' : ''%>"><i class="bi bi-clipboard-data"></i> تقرير المخزن</a>
+    <!-- <a href="/low-stock" class="<%= locals.page === 'lowstock' ? 'active' : ''   %>"><i class="bi bi-exclamation-triangle"></i> تحذيرات المخزون</a> -->
+
+    <div class="nav-section">التقارير</div>
+    <a href="/expenses" class="<%= locals.page === 'expenses' ? 'active' : '' %>"><i class="bi bi-wallet2"></i> المصروفات</a>
+    <a href="/reports"   class="<%= locals.page === 'reports' ? 'active' : ''    %>"><i class="bi bi-bar-chart-line"></i> تقرير ارباح </a>
+
+    <div class="nav-section">الإعدادات</div>
+    <a href="/settings"  class="<%= locals.page === 'settings' ? 'active' : ''   %>"><i class="bi bi-gear"></i> الإعدادات</a>
+  </div>
+  <div class="sidebar-footer">
+    <div>المستخدم: <strong style="color:rgba(255,255,255,.6)"><%= locals.user?.full_name || 'مدير' %></strong></div>
+    <form action="/api/auth/logout" method="POST" style="display:inline;margin:0;padding:0">
+      <button type="submit" style="background:none;border:none;color:rgba(255,255,255,.35);font-size:.75rem;cursor:pointer;padding:0">
+        <i class="bi bi-box-arrow-left"></i> تسجيل خروج
+      </button>
+    </form>
+  </div>
+</nav>

@@ -10,7 +10,12 @@ exports.createReturnRules = [
   body('items.*.unit_price').isFloat({ min: 0 }).withMessage('سعر الصنف غير صالح'),
   body('items.*.product_name').optional().isString().withMessage('اسم الصنف غير صالح'),
   body('reason').optional().isString().withMessage('سبب المرتجع غير صالح'),
-  body('pin').optional().isString().withMessage('الرقم السري غير صالح')
+  body('pin').optional().isString().withMessage('الرقم السري غير صالح'),
+  body('add_items').optional().isArray({ min: 1 }).withMessage('قائمة الأصناف المضافة غير صالحة'),
+  body('add_items.*.product_id').optional().isInt({ min: 1 }).withMessage('معرف الصنف المضاف غير صالح'),
+  body('add_items.*.quantity').optional().isFloat({ gt: 0 }).withMessage('كمية الصنف المضاف غير صالحة'),
+  body('add_items.*.unit_price').optional().isFloat({ min: 0 }).withMessage('سعر الصنف المضاف غير صالح'),
+  body('add_items.*.product_name').optional().isString().withMessage('اسم الصنف المضاف غير صالح')
 ];
 exports.returnDateRules = [
   query('from').optional().isISO8601().withMessage('تاريخ البداية غير صالح'),

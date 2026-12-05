@@ -1,0 +1,27 @@
+<!-- PIN Modal (reused by return flows) -->
+<div class="modal fade" id="pinModal" tabindex="-1">
+  <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-lock me-1"></i>الرقم السري للمرتجع</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small mb-2">يرجى إدخال الرقم السري للموافقة على عملية المرتجع</p>
+        <input type="password" class="form-control text-center" id="pinInput" placeholder="****" maxlength="10" style="font-size:1.5rem;letter-spacing:4px;direction:ltr;">
+        <div id="pinError" class="text-danger small mt-1 d-none"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+        <button class="btn btn-primary" id="pinConfirmBtn" onclick="resolvePin()">تأكيد</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/layout.js"></script>
+<% if (locals.pageScript) { %>
+<script src="<%= locals.pageScript %>" defer></script>
+<% } %>
+</body>
+</html>

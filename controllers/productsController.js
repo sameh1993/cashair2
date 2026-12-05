@@ -38,6 +38,50 @@ exports.listCategories = asyncHandler(async (req, res, next) => {
   return res.json({ success: true, data: await Product.findCategories() });
 });
 
+// @desc    create a product category
+// @route   POST /api/products/categories
+// @access  private [ admin ]
+exports.createCategory = asyncHandler(async (req, res, next) => {
+  if (validationFailed(req, res)) return;
+  const name = String(req.body.name || '').trim();
+  try {
+    const id = await Product.createCategory(name);
+    return res.status(201).json({ success: true, message: 'تمت إضافة التصنيف', data: { id, name } });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ success: false, message: 'هذا التصنيف موجود بالفعل' });
+    throw error;
+  }
+});
+
+// @desc    rename a product category and its assigned products
+// @route   PUT /api/products/categories/:id
+// @access  private [ admin ]
+exports.updateCategory = asyncHandler(async (req, res, next) => {
+  if (validationFailed(req, res)) return;
+  const name = String(req.body.name || '').trim();
+  try {
+    const category = await Product.updateCategory(Number(req.params.id), name);
+    return res.json({ success: true, message: 'تم تعديل التصنيف', data: category });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ success: false, message: 'اسم التصنيف مستخدم بالفعل' });
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    throw error;
+  }
+});
+
+// @desc    delete a product category and move its products to the general category
+// @route   DELETE /api/products/categories/:id
+// @access  private [ admin ]
+exports.deleteCategory = asyncHandler(async (req, res, next) => {
+  try {
+    const name = await Product.deleteCategory(Number(req.params.id));
+    return res.json({ success: true, message: `تم حذف تصنيف ${name} ونقل أصنافه إلى عام` });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    throw error;
+  }
+});
+
 // @desc    list products below the stock alert threshold
 // @route   GET /api/products/low-stock
 // @access  private

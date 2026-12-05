@@ -57,7 +57,7 @@
       <% } %> -->
       <select class="form-select form-select-sm" style="width:120px" id="catFilter">
         <option value="">كل الفئات</option>
-        <% cats.forEach((c) => { %><option value="<%= c %>"><%= c %></option><% }) %>
+        <% cats.forEach((c) => { %><option value="<%= c.name %>"><%= c.name %></option><% }) %>
       </select>
       <div class="input-group input-group-sm" style="width:180px">
         <input type="search" name="product-search" class="form-control" placeholder="بحث..." id="searchInput" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -82,7 +82,7 @@
              const min = Number(p.min_quantity || 5);
              const badge = stock <= 0 ? 'bg-danger' : stock <= min ? 'bg-warning text-dark' : 'badge-paid';
         %>
-        <tr>
+        <tr data-product-row data-name="<%= p.name %>" data-category="<%= p.category || '' %>" data-barcode="<%= p.barcode || '' %>" data-description="<%= p.description || '' %>" data-stock="<%= p.stock %>" data-cost-price="<%= p.cost_price || 0 %>" data-min-quantity="<%= p.min_quantity || 5 %>">
           <td class="text-muted"><%= p.id %></td>
           <td>
             <strong><%= p.name %></strong>
@@ -149,7 +149,7 @@
             <label class="form-label">الفئة</label>
             <input type="text" class="form-control" id="fCategory" list="catList">
             <datalist id="catList">
-              <% cats.forEach((c) => { %><option value="<%= c %>"></option><% }) %>
+              <% cats.forEach((c) => { %><option value="<%= c.name %>"></option><% }) %>
             </datalist>
           </div>
           <div class="col-md-4">

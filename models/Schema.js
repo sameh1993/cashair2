@@ -128,6 +128,27 @@ static async ensureProductsSchema() {
   }
 }
 
+static async ensureProductCategoriesSchema() {
+  await db.query("UPDATE products SET category = TRIM(category) WHERE category IS NOT NULL AND category <> TRIM(category)");
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS product_categories (
+      id         INT PRIMARY KEY AUTO_INCREMENT,
+      name       VARCHAR(100) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_product_categories_name (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  await db.query(`
+    INSERT IGNORE INTO product_categories (name)
+    SELECT DISTINCT TRIM(category)
+    FROM products
+    WHERE category IS NOT NULL AND TRIM(category) <> ''
+  `);
+  await db.query("INSERT IGNORE INTO product_categories (name) VALUES ('عام')");
+}
+
 static async ensureProductStockPrecision() {
   const [[stockColumn]] = await db.query(`
     SELECT DATA_TYPE, COLUMN_TYPE
@@ -485,6 +506,7 @@ static async ensureDefaultSettings() {
 static async ensureSchema() {
   await this.ensureCoreSchema();
   await this.ensureProductsSchema();
+  await this.ensureProductCategoriesSchema();
   await this.ensureProductStockPrecision();
   await this.ensureDefaultAdminUser();
   await this.ensureSimpleWarehouse();

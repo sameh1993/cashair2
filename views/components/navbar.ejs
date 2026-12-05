@@ -1,0 +1,14 @@
+<!-- Topbar -->
+<div id="topbar">
+  <div class="d-flex align-items-center gap-3">
+    <button class="btn btn-sm d-md-none" onclick="toggleSidebar()" aria-label="فتح القائمة">
+      <i class="bi bi-list fs-5"></i>
+    </button>
+    <span class="topbar-title"><%= locals.title || 'نظام الكاشير' %></span>
+  </div>
+  <div class="topbar-user">
+    <span class="d-none d-md-inline"><%= new Date().toLocaleDateString('ar-EG') %></span>
+    <span class="topbar-name d-none d-sm-inline"><%= locals.user?.full_name || locals.user?.username || 'مدير' %></span>
+    <div class="avatar" title="<%= locals.user?.full_name || locals.user?.username || 'المستخدم' %>"><%= (locals.user?.full_name||'م')[0] %></div>
+  </div>
+</div>

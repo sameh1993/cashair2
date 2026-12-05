@@ -16,7 +16,7 @@ class Invoice {
     return !setting?.value || String(pin ?? '') === String(setting.value);
   }
 
-  static async createReturn({ originalInvoiceId, items, reason, pin, userId }) {
+  static async createReturn({ originalInvoiceId, items, addItems = [], reason, pin, userId }) {
     const conn = await db.getConnection();
     try {
       await conn.beginTransaction();
@@ -24,6 +24,14 @@ class Invoice {
       if (setting?.value && String(pin ?? '') !== String(setting.value)) { const error = new Error('الرقم السري غير صحيح'); error.status = 403; throw error; }
       const [[invoice]] = await conn.query('SELECT * FROM invoices WHERE id=? FOR UPDATE', [originalInvoiceId]);
       if (!invoice) { const error = new Error('الفاتورة الأصلية غير موجودة'); error.status = 404; throw error; }
+
+      const additions = Array.isArray(addItems) ? addItems : [];
+      if (additions.length && invoice.order_type === 'delivery') {
+        const error = new Error('طلبات الدليفرى تُعدَّل من قسم الدليفرى');
+        error.status = 400;
+        throw error;
+      }
+
       const validated = [];
       for (const item of items) {
         const [[original]] = await conn.query('SELECT quantity FROM invoice_items WHERE invoice_id=? AND product_id=? FOR UPDATE', [originalInvoiceId, item.product_id]);
@@ -39,8 +47,48 @@ class Invoice {
         await conn.query(`INSERT INTO return_invoice_items (return_invoice_id,product_id,product_name,quantity,unit_price,total) VALUES (?,?,?,?,?,?)`, [result.insertId, item.product_id, item.product_name, item.quantity, item.unit_price, item.total]);
         await conn.query('UPDATE products SET stock=stock+? WHERE id=?', [item.quantity, item.product_id]);
       }
+
+      let totalAdded = 0;
+      if (additions.length) {
+        const movementItems = [];
+        for (const raw of additions) {
+          const productId = Number(raw.product_id);
+          const quantity = Number(raw.quantity);
+          const unitPrice = Number(raw.unit_price);
+          if (!Number.isInteger(productId) || productId <= 0) { const error = new Error('صنف الإضافة غير صالح'); error.status = 400; throw error; }
+          if (!Number.isFinite(quantity) || quantity <= 0) { const error = new Error('كمية الصنف المضاف غير صالحة'); error.status = 400; throw error; }
+          if (!Number.isFinite(unitPrice) || unitPrice < 0) { const error = new Error('سعر الصنف المضاف غير صالح'); error.status = 400; throw error; }
+
+          const [[product]] = await conn.query('SELECT id,name,barcode,stock FROM products WHERE id=? FOR UPDATE', [productId]);
+          if (!product) { const error = new Error('الصنف المضاف غير موجود'); error.status = 400; throw error; }
+          if (Number(product.stock) < quantity) { const error = new Error(`الكمية المتاحة من "${product.name}" هي ${product.stock}`); error.status = 400; throw error; }
+
+          const subtotal = Inventory.roundMoney(quantity * unitPrice);
+          await conn.query(`INSERT INTO invoice_items (invoice_id,product_id,product_name,barcode,unit_price,quantity,subtotal) VALUES (?,?,?,?,?,?,?)`,
+            [originalInvoiceId, productId, product.name, product.barcode || null, unitPrice, quantity, subtotal]);
+          await conn.query('UPDATE products SET stock=stock-? WHERE id=?', [quantity, productId]);
+
+          totalAdded += subtotal;
+          movementItems.push({ product_id: productId, product_name: product.name, quantity, unit_price: unitPrice });
+        }
+
+        totalAdded = Inventory.roundMoney(totalAdded);
+        const newTotal = Inventory.roundMoney(Number(invoice.total) + totalAdded);
+        const newNetTotal = Inventory.roundMoney(Number(invoice.net_total) + totalAdded);
+        const newChangeAmount = Inventory.roundMoney(Math.max(0, Number(invoice.paid_amount) - newNetTotal));
+        await conn.query('UPDATE invoices SET total=?, net_total=?, items_count=?, change_amount=? WHERE id=?',
+          [newTotal, newNetTotal, Number(invoice.items_count) + additions.length, newChangeAmount, originalInvoiceId]);
+        await Inventory.recordMovement(conn, {
+          type: 'sale',
+          invoiceId: originalInvoiceId,
+          items: movementItems,
+          notes: `إضافة أصناف ضمن مرتجع فاتورة ${invoice.invoice_number}`,
+          createdBy: userId
+        });
+      }
+
       await conn.commit();
-      return { return_invoice_id: result.insertId, total_refund: totalRefund };
+      return { return_invoice_id: result.insertId, total_refund: totalRefund, total_added: totalAdded };
     } catch (error) { await conn.rollback(); throw error; }
     finally { conn.release(); }
   }

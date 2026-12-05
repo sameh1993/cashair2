@@ -74,10 +74,46 @@ class Stock {
     const [recentMovements] = await db.query(`SELECT sm.id,sm.type,sm.document_number,sm.supplier_name,sm.created_at,smi.product_name,smi.quantity FROM stock_movements sm JOIN stock_movement_items smi ON smi.movement_id=sm.id ORDER BY sm.created_at DESC LIMIT 50`);
     const lowStock = products.filter(p=>Number(p.stock)<=Number(p.min_quantity||5));
     const outOfStock = products.filter(p=>Number(p.stock)<=0);
-    return { products, low_stock:lowStock, out_of_stock:outOfStock, recent_movements:recentMovements,
+
+    const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
+    const roundQty = (value) => Math.round((Number(value) || 0) * 1000) / 1000;
+    const categoryMap = new Map();
+    for (const product of products) {
+      const category = String(product.category || '').trim() || 'غير مصنف';
+      const entry = categoryMap.get(category) || {
+        category,
+        products_count: 0,
+        total_units: 0,
+        cost_value: 0,
+        retail_value: 0,
+        low_stock_count: 0,
+        out_of_stock_count: 0
+      };
+      const stock = Math.max(0, Number(product.stock) || 0);
+      const cost = Number(product.cost_price) || Number(product.price) || 0;
+      const price = Number(product.price) || 0;
+      const min = Number(product.min_quantity || 5);
+      entry.products_count += 1;
+      entry.total_units += stock;
+      entry.cost_value += stock * cost;
+      entry.retail_value += stock * price;
+      if (stock <= 0) entry.out_of_stock_count += 1;
+      else if (stock <= min) entry.low_stock_count += 1;
+      categoryMap.set(category, entry);
+    }
+    const categories = Array.from(categoryMap.values())
+      .map((entry) => ({
+        ...entry,
+        total_units: roundQty(entry.total_units),
+        cost_value: roundMoney(entry.cost_value),
+        retail_value: roundMoney(entry.retail_value)
+      }))
+      .sort((a, b) => b.cost_value - a.cost_value || a.category.localeCompare(b.category, 'ar'));
+
+    return { products, low_stock:lowStock, out_of_stock:outOfStock, recent_movements:recentMovements, categories,
       stats:{ total_products:products.length,total_items:products.reduce((s,p)=>s+Math.max(0,Number(p.stock)),0),
         total_stock_value:products.reduce((s,p)=>s+Number(p.stock)* (Number(p.cost_price)||Number(p.price)),0),
-        low_stock_count:lowStock.length,out_of_stock_count:outOfStock.length } };
+        low_stock_count:lowStock.length,out_of_stock_count:outOfStock.length,categories_count:categories.length } };
   }
 
   static async listDocuments() {

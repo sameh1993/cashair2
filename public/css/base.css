@@ -1,0 +1,38 @@
+/* ============================================================
+   Base — المتغيرات، إعادة الضبط، والأنماط العامة
+   ============================================================ */
+
+:root {
+  --primary:      #1a6b3c;   /* أخضر داكن — لون تجاري محايد */
+  --primary-light:#e8f5ee;
+  --primary-mid:  #2d9657;
+  --accent:       #f59e0b;   /* ذهبي للتنبيهات والأرباح */
+  --danger:       #dc2626;
+  --sidebar-bg:   #0f3d24;
+  --sidebar-w:    240px;
+  --topbar-h:     56px;
+  --body-bg:      #f4f6f8;
+  --card-bg:      #ffffff;
+  --text-main:    #1e2a23;
+  --text-muted:   #6b7280;
+  --border:       #e5e7eb;
+  --radius:       10px;
+  --shadow:       0 1px 4px rgba(0,0,0,.08);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: 'Cairo', sans-serif;
+  background: var(--body-bg);
+  color: var(--text-main);
+  margin: 0;
+}
+
+/* ── Utilities ── */
+.text-primary { color: var(--primary) !important; }
+.bg-primary   { background: var(--primary) !important; }
+.border-primary { border-color: var(--primary) !important; }
+.fw-800 { font-weight: 800; }
+.rounded-lg { border-radius: var(--radius); }
+.gap-2 { gap: .5rem; }

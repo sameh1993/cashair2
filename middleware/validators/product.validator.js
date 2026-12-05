@@ -1,6 +1,10 @@
 const { body, param, query } = require('express-validator');
 
 exports.productIdRules = [param('id').isInt({ min: 1 }).withMessage('معرف المنتج غير صالح')];
+exports.categoryRules = [
+  body('name').trim().notEmpty().withMessage('اسم التصنيف مطلوب')
+    .isLength({ max: 100 }).withMessage('اسم التصنيف يجب ألا يزيد عن 100 حرف')
+];
 exports.barcodeRules = [param('code').trim().notEmpty().withMessage('الباركود مطلوب')];
 exports.productQueryRules = [
   query('q').optional().isString().withMessage('نص البحث غير صالح'),

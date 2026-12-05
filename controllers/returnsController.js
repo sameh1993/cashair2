@@ -33,8 +33,10 @@ exports.verifyPin = asyncHandler(async (req, res, next) => {
 exports.create = asyncHandler(async (req, res, next) => {
   if (validationFailed(req, res)) return;
   try {
-    const result = await Invoice.createReturn({ originalInvoiceId: Number(req.body.original_invoice_id), items: req.body.items, reason: req.body.reason, pin: req.body.pin, userId: req.session.user.id });
-    return res.status(201).json({ success: true, ...result, message: `تم تسجيل المرتجع — الإجمالي: ${result.total_refund.toFixed(2)}` });
+    const result = await Invoice.createReturn({ originalInvoiceId: Number(req.body.original_invoice_id), items: req.body.items, addItems: req.body.add_items, reason: req.body.reason, pin: req.body.pin, userId: req.session.user.id });
+    const parts = [`تم تسجيل المرتجع — الإجمالي: ${result.total_refund.toFixed(2)}`];
+    if (Number(result.total_added) > 0) parts.push(`وأُضيفت أصناف بقيمة ${Number(result.total_added).toFixed(2)}`);
+    return res.status(201).json({ success: true, ...result, message: parts.join(' ') });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     throw error;

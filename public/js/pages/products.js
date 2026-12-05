@@ -33,7 +33,7 @@ function rowHtml(p) {
        <button class="btn btn-sm btn-outline-primary ms-1" data-action="edit" data-id="${esc(p.id)}" title="تعديل الصنف"><i class="bi bi-pencil"></i></button>
        <button class="btn btn-sm btn-outline-danger ms-1" data-action="delete" data-id="${esc(p.id)}" data-name="${esc(p.name)}" title="حذف الصنف"><i class="bi bi-trash"></i></button>`
     : '<span class="text-muted small">—</span>';
-  return `<tr>
+  return `<tr data-product-row data-name="${esc(p.name)}" data-category="${esc(p.category || '')}" data-barcode="${esc(p.barcode || '')}" data-description="${esc(p.description || '')}" data-stock="${esc(p.stock)}" data-cost-price="${esc(p.cost_price || 0)}" data-min-quantity="${esc(p.min_quantity || 5)}">
     <td class="text-muted">${esc(p.id)}</td>
     <td><strong>${esc(p.name)}</strong>${p.description ? `<br><small class="text-muted">${esc(p.description)}</small>` : ''}</td>
     <td class="text-muted small">${esc(p.barcode) || '—'}</td>
@@ -62,8 +62,50 @@ function renderProducts(data) {
   tb.innerHTML = rows.map(rowHtml).join('');
 }
 
+function normalizeArabic(value) {
+  return String(value || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ي/g, 'ى').replace(/ة/g, 'ه').trim();
+}
+
+function filterProducts() {
+  if (showDeleted) return;
+  const tableBody = document.getElementById('tableBody');
+  const rows = [...tableBody.querySelectorAll('tr[data-product-row]')];
+  tableBody.querySelector('[data-filter-empty]')?.remove();
+  if (!rows.length) return;
+
+  const query = normalizeArabic(document.getElementById('searchInput').value);
+  const category = normalizeArabic(document.getElementById('catFilter').value);
+  const visibleRows = [];
+  rows.forEach((row) => {
+    const matchesCategory = !category || normalizeArabic(row.dataset.category) === category;
+    const searchableText = normalizeArabic([
+      row.dataset.name,
+      row.dataset.barcode,
+      row.dataset.description,
+      row.dataset.category
+    ].join(' '));
+    const matchesQuery = !query || searchableText.includes(query);
+    row.hidden = !(matchesCategory && matchesQuery);
+    if (!row.hidden) visibleRows.push(row);
+  });
+
+  document.getElementById('kpiTotal').textContent = visibleRows.length;
+  document.getElementById('kpiAvail').textContent = visibleRows.filter((row) => Number(row.dataset.stock) > 0).length;
+  document.getElementById('kpiOut').textContent = visibleRows.filter((row) => Number(row.dataset.stock) <= 0).length;
+  document.getElementById('kpiValue').textContent = fmt(visibleRows.reduce(
+    (sum, row) => sum + Number(row.dataset.costPrice || 0) * Number(row.dataset.stock || 0), 0
+  ));
+
+  if (!visibleRows.length) {
+    tableBody.insertAdjacentHTML('beforeend', '<tr data-filter-empty><td colspan="9" class="text-center text-muted py-4">لا توجد أصناف مطابقة للبحث أو الفئة المحددة</td></tr>');
+  }
+}
+
 function renderCategories(categories) {
-  allCategories = Array.isArray(categories) ? categories : [];
+  const categoryRecords = Array.isArray(categories)
+    ? categories.map((category) => typeof category === 'string' ? { id: null, name: category } : category)
+    : [];
+  allCategories = categoryRecords.map((category) => category.name);
   const catSel = document.getElementById('catFilter');
   const curVal = catSel.value;
   catSel.innerHTML = '<option value="">كل الفئات</option>' +
@@ -74,24 +116,23 @@ function renderCategories(categories) {
 
 async function loadCategories() {
   try {
-    const res = await fetch('/api/products/categories').then((r) => r.json());
-    if (res.success) renderCategories(res.data || []);
-  } catch {}
+    const response = await fetch('/api/products/categories', { credentials: 'same-origin' });
+    const res = await response.json();
+    if (!response.ok || !res.success) throw new Error(res.message || 'تعذر تحميل التصنيفات');
+    renderCategories(res.data || []);
+    return true;
+  } catch (error) {
+    toast(error.message || 'تعذر تحميل التصنيفات', 'error');
+    return false;
+  }
 }
 
 /* ── API reads (only for subsequent refreshes) ──────────────────── */
 async function load() {
   const requestId = ++latestProductsRequestId;
-  const q   = document.getElementById('searchInput').value.trim();
-  const cat = document.getElementById('catFilter').value;
 
   try {
-    const params = new URLSearchParams();
-    if (!showDeleted) {
-      if (q)   params.set('q', q);
-      if (cat) params.set('category', cat);
-    }
-    const response = await fetch('/api/products?' + params.toString(), { credentials: 'same-origin' });
+    const response = await fetch('/api/products', { credentials: 'same-origin' });
     if (!response.ok) throw new Error('تعذر تحميل الأصناف');
 
     const res = await response.json();
@@ -102,9 +143,9 @@ async function load() {
     }
     if (!Array.isArray(res.data)) throw new Error('بيانات الأصناف غير صالحة');
 
-    renderKpis(res.data);
     if (showDeleted) { await renderDeleted(); return; }
     renderProducts(res.data);
+    filterProducts();
   } catch {
     if (requestId === latestProductsRequestId) {
       toast('فشل تحميل الأصناف — تحقق من الاتصال بالسيرفر', 'error');
@@ -165,8 +206,6 @@ async function restore(id) {
   if (r && r.success) { toast(r.message); load(); }
   else toast((r && r.message) || 'فشل في استرجاع الصنف', 'error');
 }
-
-function debounceLoad() { clearTimeout(debTimer); debTimer = setTimeout(load, 350); }
 
 /* ── Actions ────────────────────────────────────────────────────── */
 function openModal() {
@@ -421,9 +460,12 @@ document.getElementById('catFilter').addEventListener('change', function () {
   const searchValue = productSearchInput.value.trim();
   const looksLikeBrowserEmailAutofill = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(searchValue);
   if (!this.value || looksLikeBrowserEmailAutofill) productSearchInput.value = '';
-  load();
+  filterProducts();
 });
-document.getElementById('searchInput').addEventListener('input', debounceLoad);
+document.getElementById('searchInput').addEventListener('input', () => {
+  clearTimeout(debTimer);
+  debTimer = setTimeout(filterProducts, 150);
+});
 document.getElementById('addProductBtn').addEventListener('click', openModal);
 document.getElementById('saveProductBtn').addEventListener('click', save);
 document.getElementById('saveStockBtn').addEventListener('click', saveStock);

@@ -1,0 +1,31 @@
+<%
+  const headerActions = Array.isArray(locals.actions) ? locals.actions : [];
+  const headerAlign = locals.align === 'start' ? 'align-items-start' : 'align-items-center';
+%>
+<div class="d-flex justify-content-between <%= headerAlign %> <%= locals.marginClass || 'mb-4' %> flex-wrap gap-2<%= locals.className ? ' ' + locals.className : '' %>">
+  <div>
+    <h5 class="<%= locals.titleClass || 'mb-0' %> fw-800"><%= locals.title || '' %></h5>
+    <% if (locals.subtitle || locals.subtitleId) { %>
+    <small class="text-muted"<%- locals.subtitleId ? ` id="${locals.subtitleId}"` : '' %>><%= locals.subtitle || '' %></small>
+    <% } %>
+  </div>
+  <% if (headerActions.length) { %>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <% headerActions.forEach(function (action) {
+      const tag = action.href ? 'a' : 'button';
+      const attrs = [];
+      if (action.href) attrs.push(`href="${action.href}"`);
+      else if (action.type) attrs.push(`type="${action.type}"`);
+      else attrs.push('type="button"');
+      if (action.id) attrs.push(`id="${action.id}"`);
+      if (action.action) attrs.push(`data-action="${action.action}"`);
+      if (action.onclick) attrs.push(`onclick="${action.onclick}"`);
+      if (action.style) attrs.push(`style="${action.style}"`);
+    %>
+    <<%= tag %> class="btn btn-<%= action.variant || 'primary' %><%= action.size === 'sm' ? ' btn-sm' : '' %>" <%- attrs.join(' ') %>>
+      <% if (action.icon) { %><i class="bi <%= action.icon %><%= action.label ? ' me-1' : '' %>"></i><% } %><%= action.label || '' %>
+    </<%= tag %>>
+    <% }); %>
+  </div>
+  <% } %>
+</div>

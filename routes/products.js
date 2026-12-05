@@ -1,12 +1,15 @@
 const express = require('express');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const controller = require('../controllers/productsController');
-const { productIdRules, barcodeRules, productQueryRules, productRules, stockAdjustmentRules } = require('../middleware/validators/product.validator');
+const { productIdRules, categoryRules, barcodeRules, productQueryRules, productRules, stockAdjustmentRules } = require('../middleware/validators/product.validator');
 const { handleValidationErrors } = require('../middleware/validators/validate');
 
 const router = express.Router();
 
 router.get('/categories', requireAuth, controller.listCategories);
+router.post('/categories', requireAdmin, categoryRules, handleValidationErrors(), controller.createCategory);
+router.put('/categories/:id', requireAdmin, productIdRules, categoryRules, handleValidationErrors(), controller.updateCategory);
+router.delete('/categories/:id', requireAdmin, productIdRules, handleValidationErrors(), controller.deleteCategory);
 router.get('/low-stock', requireAuth, controller.listLowStock);
 router.get('/all', requireAdmin, controller.listAll);
 router.get('/deleted', requireAdmin, controller.listDeleted);

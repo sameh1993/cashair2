@@ -26,9 +26,66 @@ class Product {
     const [rows] = await db.query(`${this.SELECT_SQL} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY ${orderBy}`, params);
     return rows;
   }
-  static async findCategories({ onlyActive = true } = {}) {
-    const [rows] = await db.query(`SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND TRIM(category)<>'' ${onlyActive ? 'AND active=1' : ''} ORDER BY category`);
-    return rows.map(row => row.category);
+  static async findCategories() {
+    const [rows] = await db.query('SELECT id, name FROM product_categories ORDER BY name ASC');
+    return rows;
+  }
+  static async createCategory(name) {
+    const [result] = await db.query('INSERT INTO product_categories (name) VALUES (?)', [name]);
+    return result.insertId;
+  }
+  static async updateCategory(id, name) {
+    const connection = await db.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [[category]] = await connection.query('SELECT id, name FROM product_categories WHERE id = ? FOR UPDATE', [id]);
+      if (!category) {
+        const error = new Error('التصنيف غير موجود');
+        error.status = 404;
+        throw error;
+      }
+      if (category.name === 'عام') {
+        const error = new Error('لا يمكن تعديل التصنيف العام');
+        error.status = 400;
+        throw error;
+      }
+      await connection.query('UPDATE product_categories SET name = ? WHERE id = ?', [name, id]);
+      await connection.query('UPDATE products SET category = ? WHERE category = ?', [name, category.name]);
+      await connection.commit();
+      return { id: Number(id), name };
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+  static async deleteCategory(id) {
+    const connection = await db.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [[category]] = await connection.query('SELECT id, name FROM product_categories WHERE id = ? FOR UPDATE', [id]);
+      if (!category) {
+        const error = new Error('التصنيف غير موجود');
+        error.status = 404;
+        throw error;
+      }
+      if (category.name === 'عام') {
+        const error = new Error('لا يمكن حذف التصنيف العام');
+        error.status = 400;
+        throw error;
+      }
+      await connection.query("INSERT IGNORE INTO product_categories (name) VALUES ('عام')");
+      await connection.query('UPDATE products SET category = ? WHERE category = ?', ['عام', category.name]);
+      await connection.query('DELETE FROM product_categories WHERE id = ?', [id]);
+      await connection.commit();
+      return category.name;
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
   static async findLowStock(limit) {
     const [rows] = await db.query(`${this.SELECT_SQL} WHERE p.active=1 AND p.stock<=? ORDER BY p.stock ASC,total_sold DESC,p.name ASC`, [limit]);
@@ -43,11 +100,14 @@ class Product {
   static async create(data) {
     const [result] = await db.query(`INSERT INTO products (name,barcode,category,price,stock,cost_price,unit,min_quantity,description,active) VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [data.name,data.barcode,data.category,data.price,data.stock,data.cost_price,data.unit,data.min_quantity,data.description,data.active]);
+    await db.query('INSERT IGNORE INTO product_categories (name) VALUES (?)', [data.category]);
     return result.insertId;
   }
   static async update(id, data) {
-    return db.query(`UPDATE products SET name=?,barcode=?,category=?,price=?,stock=?,cost_price=?,unit=?,min_quantity=?,description=?,active=? WHERE id=?`,
+    const result = await db.query(`UPDATE products SET name=?,barcode=?,category=?,price=?,stock=?,cost_price=?,unit=?,min_quantity=?,description=?,active=? WHERE id=?`,
       [data.name,data.barcode,data.category,data.price,data.stock,data.cost_price,data.unit,data.min_quantity,data.description,data.active,id]);
+    await db.query('INSERT IGNORE INTO product_categories (name) VALUES (?)', [data.category]);
+    return result;
   }
   static async setStock(id, stock) { return db.query('UPDATE products SET stock=? WHERE id=?', [stock,id]); }
   static async restore(id) { return db.query('UPDATE products SET active=1 WHERE id=? AND active=0', [id]); }
