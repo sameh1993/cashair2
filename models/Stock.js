@@ -78,8 +78,10 @@ class Stock {
     const roundMoney = (value) => Math.round((Number(value) || 0) * 100) / 100;
     const roundQty = (value) => Math.round((Number(value) || 0) * 1000) / 1000;
     const categoryMap = new Map();
+    const skippedCategories = new Set(['عام', 'غير مصنف']);
     for (const product of products) {
       const category = String(product.category || '').trim() || 'غير مصنف';
+      if (skippedCategories.has(category)) continue;
       const entry = categoryMap.get(category) || {
         category,
         products_count: 0,

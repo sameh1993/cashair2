@@ -208,12 +208,16 @@ function renderCategories() {
   setReportHeader('categories');
   const tbody = document.getElementById('reportBody');
   const statistics = new Map((reportData.categories || []).map((category) => [category.category, category]));
-  const list = (reportData.category_records || []).map((category) => ({
-    id: category.id,
-    category: category.name,
-    ...(statistics.get(category.name) || {})
-  }));
+  const hiddenCategories = new Set(['عام', 'غير مصنف']);
+  const list = (reportData.category_records || [])
+    .filter((category) => !hiddenCategories.has(String(category.name || '').trim()))
+    .map((category) => ({
+      id: category.id,
+      category: category.name,
+      ...(statistics.get(category.name) || {})
+    }));
   for (const category of reportData.categories || []) {
+    if (hiddenCategories.has(category.category)) continue;
     if (!list.some((item) => item.category === category.category)) list.push(category);
   }
   document.getElementById('rowCount').textContent = list.length;
