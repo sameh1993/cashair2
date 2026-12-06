@@ -242,10 +242,10 @@
 <% } %>
 
 <script>
-const isAdmin = <%- JSON.stringify(user?.role === 'admin') %>;
-<% if (user?.role === 'admin') { %>
+const isAdmin = JSON.stringify(user?.role === 'admin')
+if (user?.role === 'admin') {
 const userModal = new bootstrap.Modal(document.getElementById('userModal'));
-<% } %>
+ }
 
 function switchTab(name, el) {
   document.querySelectorAll('.nav-tabs .nav-link').forEach(a=>a.classList.remove('active'));
