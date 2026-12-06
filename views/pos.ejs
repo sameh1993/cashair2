@@ -869,7 +869,7 @@
     function renderCategories() {
       const cats = [...new Set(allProducts.map(p => p.category).filter(Boolean))];
       const container = document.getElementById('catChips');
-     // container.innerHTML = `<button class="cat-chip active" data-cat="" onclick="selectCategory(this)">الكل</button>`;
+      container.innerHTML = `<button class="cat-chip active" data-cat="" onclick="selectCategory(this)">الكل</button>`;
       cats.forEach(c => {
         const b = document.createElement('button');
         b.className = 'cat-chip'; b.dataset.cat = c; b.textContent = c;
