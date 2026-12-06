@@ -7,7 +7,8 @@ const newOrderModal = new bootstrap.Modal(document.getElementById('newOrderModal
 const detailModal   = new bootstrap.Modal(document.getElementById('detailModal'));
 let cart = [];
 let currentOrder = null;
-let queuedItems = [];
+let pendingItems = [];
+let currentEditItems = [];
 
 const moneyFmt = (value) => Number(value || 0).toLocaleString('ar-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dateFmt = (value) => {
@@ -157,7 +158,7 @@ async function showDetail(id) {
 
   const order = payload.data;
   currentOrder = order;
-  queuedItems = [];
+  pendingItems = [];
   const remaining = Math.max(0, Number(order.net_total) - Number(order.paid_amount));
   const isClosed = order.delivery_status === 'settled';
   const canSettle = order.delivery_status === 'delivered' && remaining <= 0.005;
@@ -168,6 +169,43 @@ async function showDetail(id) {
   const statusLabel = order.delivery_status === 'settled'
     ? 'تمت التسوية والإغلاق'
     : (statusOptions.find((item) => item.value === order.delivery_status) || statusOptions[0]).label;
+
+  const itemMap = new Map();
+  for (const item of order.items || []) {
+    if (item.product_id == null) continue;
+    const key = Number(item.product_id);
+    const entry = itemMap.get(key) || {
+      product_id: key,
+      product_name: item.product_name,
+      quantity: 0,
+      subtotal: 0,
+      unit_price: Number(item.unit_price),
+      already_returned: 0,
+      available_to_return: 0
+    };
+    entry.quantity += Number(item.quantity);
+    entry.subtotal += Number(item.subtotal);
+    itemMap.set(key, entry);
+  }
+  const returnableMap = new Map((order.returnableItems || []).map((item) => [Number(item.product_id), item]));
+  for (const [key, entry] of itemMap) {
+    const info = returnableMap.get(key);
+    if (info) {
+      entry.product_name = info.product_name;
+      entry.quantity = Number(info.quantity);
+      entry.subtotal = Number(info.subtotal);
+      entry.unit_price = Number(info.unit_price);
+      entry.already_returned = Number(info.already_returned);
+      entry.available_to_return = Number(info.available_to_return);
+    } else {
+      entry.already_returned = entry.quantity;
+      entry.available_to_return = 0;
+    }
+    entry.unit_price = entry.quantity > 0 ? entry.subtotal / entry.quantity : (Number(entry.unit_price) || 0);
+  }
+  const editItems = [...itemMap.values()];
+  const manualItems = (order.items || []).filter((item) => item.product_id == null);
+  currentEditItems = editItems;
 
   document.getElementById('detailTitle').textContent = `طلب ${order.invoice_number} — ${statusLabel}`;
   document.getElementById('detailBody').innerHTML = `
@@ -209,29 +247,15 @@ async function showDetail(id) {
     </div>
 
     <div class="card mb-3">
-      <div class="card-header"><i class="bi bi-box-seam text-primary"></i> الأصناف</div>
-      <div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
-          <tbody>
-            ${(order.items || []).map((item) => `
-              <tr>
-                <td>${item.product_name}</td>
-                <td>${Number(item.quantity)}</td>
-                <td>${moneyFmt(item.unit_price)}</td>
-                <td><strong>${moneyFmt(item.subtotal)}</strong></td>
-              </tr>`).join('')}
-          </tbody>
-        </table>
+      <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-box-seam text-primary"></i> أصناف الطلب</span>
+        ${!isClosed ? '<span class="badge bg-light text-dark">أضف كمية أو سجّل مرتجعًا من نفس الجدول</span>' : ''}
       </div>
-    </div>
-
-    <div class="card mb-3" ${isClosed ? 'hidden' : ''}>
-      <div class="card-header"><i class="bi bi-plus-circle text-primary"></i> إضافة أصناف للطلب</div>
-      <div class="card-body">
+      ${!isClosed ? `
+      <div class="card-body border-bottom">
         <div class="row g-2 align-items-end">
           <div class="col-12 col-md-5">
-            <label class="form-label mb-1">الصنف</label>
+            <label class="form-label mb-1">إضافة صنف جديد للطلب</label>
             <select class="form-select form-select-sm" id="addOrderProduct">
               ${deliveryProducts.map((product) => `<option value="${product.id}" data-name="${product.name}" data-price="${product.price}" data-stock="${product.stock}">${product.name}${Number(product.stock) <= 0 ? ' (غير متوفر)' : ''}</option>`).join('')}
             </select>
@@ -246,50 +270,67 @@ async function showDetail(id) {
           </div>
           <div class="col-4 col-md-3">
             <button class="btn btn-sm btn-outline-primary w-100" data-action="queue-item">
-              <i class="bi bi-plus-lg me-1"></i>إضافة للقائمة
+              <i class="bi bi-plus-lg me-1"></i>إضافة للجدول
             </button>
           </div>
         </div>
-        <div id="queuedItems" class="mt-2"></div>
-        <div class="text-end mt-2">
-          <button class="btn btn-sm btn-primary" data-action="save-added-items" data-id="${order.id}">
-            <i class="bi bi-check2 me-1"></i>حفظ الأصناف المضافة
-          </button>
-        </div>
+      </div>` : ''}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>الصنف</th>
+              <th>الكمية</th>
+              <th>السعر</th>
+              <th>الإجمالي</th>
+              <th>مرتجع سابقًا</th>
+              <th>المتاح للمرتجع</th>
+              ${!isClosed ? '<th style="width:120px">كمية الإضافة</th><th style="width:120px">كمية المرتجع</th><th style="width:48px"></th>' : ''}
+            </tr>
+          </thead>
+          <tbody id="orderItemsBody">
+            ${editItems.map((item) => `
+              <tr>
+                <td>${item.product_name}</td>
+                <td>${Number(item.quantity)}</td>
+                <td>${moneyFmt(item.unit_price)}</td>
+                <td><strong>${moneyFmt(item.subtotal)}</strong></td>
+                <td>${Number(item.already_returned)}</td>
+                <td>${Number(item.available_to_return)}</td>
+                ${!isClosed ? `
+                  <td><input type="number" class="form-control form-control-sm" min="0" step="0.001" value="0" data-add-product="${item.product_id}"></td>
+                  <td><input type="number" class="form-control form-control-sm" min="0" max="${item.available_to_return}" step="0.001" value="0" data-return-product="${item.product_id}" ${item.available_to_return > 0 ? '' : 'disabled'}></td>
+                  <td></td>` : ''}
+              </tr>`).join('')}
+            ${manualItems.map((item) => `
+              <tr>
+                <td>${item.product_name}</td>
+                <td>${Number(item.quantity)}</td>
+                <td>${moneyFmt(item.unit_price)}</td>
+                <td><strong>${moneyFmt(item.subtotal)}</strong></td>
+                <td>—</td>
+                <td>—</td>
+                ${!isClosed ? '<td>—</td><td>—</td><td></td>' : ''}
+              </tr>`).join('')}
+            ${!editItems.length && !manualItems.length ? `<tr><td colspan="${isClosed ? 6 : 9}" class="text-center text-muted py-3">لا توجد أصناف</td></tr>` : ''}
+          </tbody>
+          ${!isClosed ? '<tbody id="pendingItemsBody"></tbody>' : ''}
+        </table>
       </div>
-    </div>
-
-    <div class="card mb-3" ${isClosed ? 'hidden' : ''}>
-      <div class="card-header"><i class="bi bi-arrow-return-right text-primary"></i> مرتجع أصناف</div>
-      <div class="card-body">
-        ${order.returnableItems.length ? `
-          <div class="table-responsive mb-2">
-            <table class="table table-sm align-middle mb-0">
-              <thead><tr><th>الصنف</th><th>الكمية</th><th>مرتجع سابقًا</th><th>المتاح</th><th style="width:140px">كمية المرتجع</th></tr></thead>
-              <tbody>
-                ${order.returnableItems.map((item) => `
-                  <tr>
-                    <td>${item.product_name}</td>
-                    <td>${item.quantity}</td>
-                    <td>${item.already_returned}</td>
-                    <td>${item.available_to_return}</td>
-                    <td><input type="number" class="form-control form-control-sm" min="0" max="${item.available_to_return}" step="0.001" value="0" data-return-product="${item.product_id}"></td>
-                  </tr>`).join('')}
-              </tbody>
-            </table>
+      ${!isClosed ? `
+      <div class="card-body border-top">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-8">
+            <label class="form-label mb-1">سبب المرتجع (اختياري)</label>
+            <input type="text" class="form-control form-control-sm" id="returnReason" autocomplete="off">
           </div>
-          <div class="row g-2 align-items-end">
-            <div class="col-md-8">
-              <label class="form-label mb-1">سبب المرتجع (اختياري)</label>
-              <input type="text" class="form-control form-control-sm" id="returnReason" autocomplete="off">
-            </div>
-            <div class="col-md-4">
-              <button class="btn btn-sm btn-warning w-100" data-action="save-return" data-id="${order.id}">
-                <i class="bi bi-arrow-return-right me-1"></i>تسجيل المرتجع
-              </button>
-            </div>
-          </div>` : '<div class="text-muted small">لا توجد أصناف متاحة للمرتجع.</div>'}
-      </div>
+          <div class="col-md-4">
+            <button class="btn btn-sm btn-primary w-100" data-action="save-order-edits" data-id="${order.id}">
+              <i class="bi bi-check2 me-1"></i>حفظ التعديلات
+            </button>
+          </div>
+        </div>
+      </div>` : ''}
     </div>
 
     ${order.returns.length ? `
@@ -380,35 +421,137 @@ async function saveStatus(id, statusOverride = '') {
   }
 }
 
-async function saveReturnItems(id) {
-  const items = [...document.querySelectorAll('[data-return-product]')]
-    .map((input) => ({ product_id: Number(input.dataset.returnProduct), quantity: Number(input.value) }))
-    .filter((item) => item.quantity > 0);
-  if (!items.length) return toast('حدد كمية مرتجع لصنف واحد على الأقل', 'error');
+function queueOrderItem() {
+  const select = document.getElementById('addOrderProduct');
+  const option = select?.options[select.selectedIndex];
+  if (!option || !option.value) return toast('اختر صنفًا أولاً', 'error');
 
-  let pin = '';
-  const settingsResponse = await fetch('/api/settings');
-  const settingsData = await settingsResponse.json();
-  if (settingsData.data?.return_pin) {
-    pin = await promptPin();
-    if (!pin) return;
-    const verifyResponse = await fetch('/api/returns/verify-pin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin })
+  const productId = Number(option.value);
+  const quantity = Number(document.getElementById('addOrderQty').value);
+  const unitPrice = Number(document.getElementById('addOrderPrice').value);
+  const stock = Number(option.dataset.stock || 0);
+  if (!Number.isFinite(quantity) || quantity <= 0) return toast('الكمية غير صالحة', 'error');
+  if (!Number.isFinite(unitPrice) || unitPrice < 0) return toast('السعر غير صالح', 'error');
+
+  const existingInput = document.querySelector(`[data-add-product="${productId}"]`);
+  const pending = pendingItems.find((item) => item.product_id === productId);
+  const planned = (existingInput ? Number(existingInput.value) || 0 : 0) + (pending ? Number(pending.quantity) : 0);
+  if (planned + quantity > stock) return toast(`الكمية المتاحة للصنف ${option.dataset.name} هي ${stock}`, 'error');
+
+  if (existingInput) {
+    existingInput.value = String((Number(existingInput.value) || 0) + quantity);
+    toast('تمت إضافة الكمية للصنف الموجود بنفس سعره');
+  } else if (pending) {
+    pending.quantity += quantity;
+    pending.unit_price = unitPrice;
+  } else {
+    pendingItems.push({
+      product_id: productId,
+      product_name: option.dataset.name,
+      quantity,
+      unit_price: unitPrice
     });
-    const verifyData = await verifyResponse.json();
-    if (!verifyData.success) return toast(verifyData.message, 'error');
+  }
+  document.getElementById('addOrderQty').value = '1';
+  renderPendingItems();
+}
+
+function renderPendingItems() {
+  const body = document.getElementById('pendingItemsBody');
+  if (!body) return;
+  body.innerHTML = pendingItems.map((item, index) => `
+    <tr>
+      <td>${item.product_name} <span class="badge bg-secondary">جديد</span></td>
+      <td>—</td>
+      <td><input type="number" class="form-control form-control-sm" min="0" step="0.01" value="${item.unit_price}" data-pending-price="${index}"></td>
+      <td>—</td>
+      <td>—</td>
+      <td>—</td>
+      <td><input type="number" class="form-control form-control-sm" min="0.001" step="0.001" value="${item.quantity}" data-pending-qty="${index}"></td>
+      <td>—</td>
+      <td><button type="button" class="btn btn-sm btn-outline-danger" data-action="remove-pending-item" data-index="${index}"><i class="bi bi-x-lg"></i></button></td>
+    </tr>`).join('');
+}
+
+async function saveOrderEdits(id) {
+  const additions = [];
+  document.querySelectorAll('[data-add-product]').forEach((input) => {
+    const quantity = Number(input.value);
+    if (!Number.isFinite(quantity) || quantity <= 0) return;
+    const productId = Number(input.dataset.addProduct);
+    const item = currentEditItems.find((row) => Number(row.product_id) === productId);
+    if (!item) return;
+    additions.push({
+      product_id: productId,
+      product_name: item.product_name,
+      quantity,
+      unit_price: Number(item.unit_price)
+    });
+  });
+
+  for (const [index, item] of pendingItems.entries()) {
+    const quantity = Number(document.querySelector(`[data-pending-qty="${index}"]`)?.value);
+    if (!Number.isFinite(quantity) || quantity <= 0) continue;
+    const unitPrice = Number(document.querySelector(`[data-pending-price="${index}"]`)?.value);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) return toast(`سعر غير صالح للصنف ${item.product_name}`, 'error');
+    additions.push({
+      product_id: item.product_id,
+      product_name: item.product_name,
+      quantity,
+      unit_price: unitPrice
+    });
   }
 
-  const response = await api('POST', `/api/delivery/${id}/returns`, {
-    items,
-    reason: document.getElementById('returnReason')?.value.trim() || '',
-    pin
-  });
-  if (!response.success) return toast(response.message, 'error');
-  toast(response.message);
-  await showDetail(id);
+  const returns = [...document.querySelectorAll('[data-return-product]')]
+    .map((input) => ({ product_id: Number(input.dataset.returnProduct), quantity: Number(input.value) }))
+    .filter((item) => Number.isFinite(item.quantity) && item.quantity > 0);
+
+  if (!additions.length && !returns.length) {
+    return toast('حدد كمية إضافة أو مرتجع لصنف واحد على الأقل', 'error');
+  }
+
+  for (const item of returns) {
+    const input = document.querySelector(`[data-return-product="${item.product_id}"]`);
+    const max = Number(input?.max || 0);
+    if (item.quantity > max + 0.0005) return toast('كمية المرتجع أكبر من الكمية المتاحة', 'error');
+  }
+
+  let pin = '';
+  if (returns.length) {
+    const settingsResponse = await fetch('/api/settings');
+    const settingsData = await settingsResponse.json();
+    if (settingsData.data?.return_pin) {
+      pin = await promptPin();
+      if (!pin) return;
+      const verifyResponse = await fetch('/api/returns/verify-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin })
+      });
+      const verifyData = await verifyResponse.json();
+      if (!verifyData.success) return toast(verifyData.message, 'error');
+    }
+  }
+
+  if (returns.length) {
+    const returned = await api('POST', `/api/delivery/${id}/returns`, {
+      items: returns,
+      reason: document.getElementById('returnReason')?.value.trim() || '',
+      pin
+    });
+    if (!returned.success) return toast(returned.message, 'error');
+  }
+
+  if (additions.length) {
+    const added = await api('POST', `/api/delivery/${id}/items`, { items: additions });
+    if (!added.success) {
+      if (returns.length) await showDetail(id);
+      return toast(added.message, 'error');
+    }
+  }
+
+  toast('تم حفظ تعديلات الطلب');
+  setTimeout(() => location.reload(), 400);
 }
 
 async function collectPayment(id) {
@@ -430,72 +573,6 @@ async function collectPayment(id) {
   }
 }
 
-function renderQueuedItems() {
-  const container = document.getElementById('queuedItems');
-  if (!container) return;
-
-  if (!queuedItems.length) {
-    container.innerHTML = '<div class="small text-muted">لا توجد أصناف مضافة بعد.</div>';
-    return;
-  }
-
-  container.innerHTML = `
-    <div class="table-responsive">
-      <table class="table table-sm align-middle mb-0">
-        <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th></th></tr></thead>
-        <tbody>
-          ${queuedItems.map((item, index) => `
-            <tr>
-              <td>${item.product_name}</td>
-              <td>${Number(item.quantity)}</td>
-              <td>${moneyFmt(item.unit_price)}</td>
-              <td><strong>${moneyFmt(Number(item.quantity) * Number(item.unit_price))}</strong></td>
-              <td><button type="button" class="btn btn-sm btn-outline-danger" data-action="remove-queued-item" data-index="${index}"><i class="bi bi-x-lg"></i></button></td>
-            </tr>`).join('')}
-        </tbody>
-      </table>
-    </div>`;
-}
-
-function queueOrderItem() {
-  const select = document.getElementById('addOrderProduct');
-  const option = select ? select.options[select.selectedIndex] : null;
-  if (!option || !option.value) { toast('اختر صنفًا أولاً', 'error'); return; }
-
-  const quantity = Number(document.getElementById('addOrderQty').value);
-  const unitPrice = Number(document.getElementById('addOrderPrice').value);
-  if (!Number.isFinite(quantity) || quantity <= 0) { toast('الكمية غير صالحة', 'error'); return; }
-  if (!Number.isFinite(unitPrice) || unitPrice < 0) { toast('السعر غير صالح', 'error'); return; }
-
-  queuedItems.push({
-    product_id: Number(option.value),
-    product_name: option.dataset.name,
-    quantity,
-    unit_price: unitPrice
-  });
-  document.getElementById('addOrderQty').value = '1';
-  renderQueuedItems();
-}
-
-async function saveAddedItems(id) {
-  if (!queuedItems.length) { toast('أضف صنفًا واحدًا على الأقل', 'error'); return; }
-
-  const response = await api('POST', `/api/delivery/${id}/items`, {
-    items: queuedItems.map((item) => ({
-      product_id: item.product_id,
-      product_name: item.product_name,
-      quantity: Number(item.quantity),
-      unit_price: Number(item.unit_price)
-    }))
-  });
-
-  if (response.success) {
-    toast(response.message);
-    setTimeout(() => location.reload(), 400);
-  } else {
-    toast(response.message, 'error');
-  }
-}
 async function deleteOrder(id, number) {
   if (!confirm(`إلغاء الطلب ${number} وإرجاع أصنافه للمخزون؟`)) return;
   const response = await api('DELETE', `/api/delivery/${id}`);
@@ -520,9 +597,8 @@ document.addEventListener('click', (event) => {
   else if (action === 'save-order') saveOrder();
   else if (action === 'detail') showDetail(id);
   else if (action === 'queue-item') queueOrderItem();
-  else if (action === 'remove-queued-item') { queuedItems.splice(Number(trigger.dataset.index), 1); renderQueuedItems(); }
-  else if (action === 'save-added-items') saveAddedItems(id);
-  else if (action === 'save-return') saveReturnItems(id);
+  else if (action === 'remove-pending-item') { pendingItems.splice(Number(trigger.dataset.index), 1); renderPendingItems(); }
+  else if (action === 'save-order-edits') saveOrderEdits(id);
   else if (action === 'save-status') saveStatus(id);
   else if (action === 'settle-order') saveStatus(id, 'settled');
   else if (action === 'collect') collectPayment(id);
@@ -539,8 +615,21 @@ document.addEventListener('input', (event) => {
     const index = Number(target.dataset.cartPrice);
     cart[index].unit_price = Number(target.value);
     renderCart();
+  } else if (target.matches('[data-pending-qty]')) {
+    const pending = pendingItems[Number(target.dataset.pendingQty)];
+    if (pending) pending.quantity = Number(target.value);
+  } else if (target.matches('[data-pending-price]')) {
+    const pending = pendingItems[Number(target.dataset.pendingPrice)];
+    if (pending) pending.unit_price = Number(target.value);
   } else if (['orderManufacturing', 'orderDeliveryFee', 'orderDiscount', 'orderPaid'].includes(target.id)) {
     renderCart();
+  }
+});
+
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'addOrderProduct') {
+    const option = event.target.options[event.target.selectedIndex];
+    if (option) document.getElementById('addOrderPrice').value = Number(option.dataset.price || 0);
   }
 });
 

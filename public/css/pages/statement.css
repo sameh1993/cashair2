@@ -74,6 +74,10 @@
   color: var(--primary);
 }
 
+.statement-table {
+  min-width: 760px;
+}
+
 .statement-table thead th {
   white-space: nowrap;
 }
@@ -91,6 +95,21 @@
   color: var(--text-muted);
   font-size: 0.76rem;
   white-space: nowrap;
+}
+
+.statement-reference-btn {
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1.5;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.statement-reference-btn:hover,
+.statement-reference-btn:focus-visible {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+  outline: none;
 }
 
 .statement-opening-row td,
@@ -166,6 +185,7 @@
   }
 
   .statement-table {
+    min-width: 0;
     font-size: 10px;
   }
 
@@ -178,6 +198,10 @@
   .statement-table td {
     padding: 4px 6px !important;
     border: 1px solid #999 !important;
+  }
+
+  .statement-reference-btn .bi {
+    display: none !important;
   }
 
   .statement-table tr {

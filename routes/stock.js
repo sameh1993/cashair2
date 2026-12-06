@@ -40,4 +40,5 @@ router.get(
 );
 router.get("/report", requireAuth, controller.report);
 router.get("/documents", requireAuth, controller.documents);
+router.get("/documents/:id", requireAuth, controller.document);
 module.exports = router;

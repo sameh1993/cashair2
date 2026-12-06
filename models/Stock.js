@@ -127,6 +127,13 @@ class Stock {
     }
     return docs;
   }
+
+  static async findDocument(id) {
+    const [[document]] = await db.query('SELECT sm.*,u.full_name AS created_by_name FROM stock_movements sm LEFT JOIN users u ON u.id=sm.created_by WHERE sm.id=?', [id]);
+    if (!document) return null;
+    const [items] = await db.query('SELECT * FROM stock_movement_items WHERE movement_id=? ORDER BY id', [id]);
+    return { ...document, items };
+  }
 }
 
 module.exports = Stock;

@@ -34,6 +34,17 @@ exports.report = asyncHandler(async (req, res, next)=>res.status(200).json({succ
 // @access  private
 exports.documents = asyncHandler(async (req, res, next)=>res.status(200).json({success:true,data:await Stock.listDocuments()}));
 
+// @desc    show one stock document with its items
+// @route   GET /api/stock/documents/:id
+// @access  private
+exports.document = asyncHandler(async (req, res, next)=>{
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({success:false,message:'رقم المستند غير صالح'});
+  const data = await Stock.findDocument(id);
+  if (!data) return res.status(404).json({success:false,message:'المستند غير موجود'});
+  return res.status(200).json({success:true,data});
+});
+
 // @desc    render the stock purchase page
 // @route   GET /stock-add
 // @access  private

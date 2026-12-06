@@ -26,6 +26,11 @@
       minute: '2-digit'
     });
   };
+  const isoDate = (value) => {
+    if (!value) return '';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+  };
   const sourceMeta = {
     invoice: { label: 'فاتورة', className: 'badge-cash' },
     payment: { label: 'سداد', className: 'badge-paid' },
@@ -179,7 +184,22 @@
               <td class="text-muted"><%= tx.index %></td>
               <td class="text-nowrap"><%= fmtDate(tx.happened_at) %></td>
               <td>
-                <span class="statement-reference" dir="ltr"><%= tx.reference %></span>
+                <button type="button" class="statement-reference statement-reference-btn"
+                        data-statement-movement
+                        data-source="<%= tx.source %>"
+                        data-ref-id="<%= tx.ref_id %>"
+                        data-reference="<%= tx.reference %>"
+                        data-description="<%= tx.description %>"
+                        data-debit="<%= tx.debit %>"
+                        data-credit="<%= tx.credit %>"
+                        data-notes="<%= tx.notes %>"
+                        data-created-by="<%= tx.created_by_name %>"
+                        data-happened-at="<%= isoDate(tx.happened_at) %>"
+                        data-payment-method="<%= tx.payment_method || '' %>"
+                        title="عرض الحركة المرتبطة">
+                  <span dir="ltr"><%= tx.reference %></span>
+                  <i class="bi bi-eye ms-1"></i>
+                </button>
               </td>
               <td>
                 <span class="badge <%= meta.className %> me-1"><%= meta.label %></span>
@@ -222,6 +242,21 @@
           <%= isCurrentPeriod ? '' : '(لا يشمل الحركات بعد نهاية الفترة)' %>
         </span>
       <% } %>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="statementMovementModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h6 class="modal-title"><i class="bi bi-eye me-1"></i> تفاصيل الحركة</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+      </div>
+      <div class="modal-body" id="statementMovementBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إغلاق</button>
+      </div>
     </div>
   </div>
 </div>
