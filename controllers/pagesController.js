@@ -40,8 +40,19 @@ exports.renderInvoicesPage = asyncHandler(async (req, res, next) => res.status(2
 // @access  private
 exports.renderSettingsPage = asyncHandler(async (req, res, next) => {
   const user = req.session.user;
-  const backups = user?.role === 'admin' ? await Backup.list() : [];
-  return res.status(200).render('settings', { user, backups });
+  let backups = [];
+  if (user?.role === 'admin') {
+    try {
+      backups = await Backup.list();
+    } catch (error) {
+      console.warn('⚠️ تعذر تحميل النسخ الاحتياطية:', error.message);
+    }
+  }
+  return res.status(200).render('settings', {
+    user,
+    backups,
+    isServerless: Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)
+  });
 });
 
 // @desc    render the returns page

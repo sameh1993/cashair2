@@ -1,9 +1,22 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const mysql = require('mysql2/promise');
 const db = require('../config/db');
 
-const BACKUP_DIR = path.join(__dirname, '..', 'backups');
+// على Vercel/بيئات serverless يكون ملف المشروع للقراءة فقط،
+// لذلك نستخدم مجلدًا مؤقتًا قابلًا للكتابة بدل مجلد backups داخل المشروع.
+function resolveBackupDir() {
+  if (process.env.BACKUP_DIR && process.env.BACKUP_DIR.trim()) {
+    return path.resolve(process.env.BACKUP_DIR.trim());
+  }
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), 'cashier-backups');
+  }
+  return path.join(__dirname, '..', 'backups');
+}
+
+const BACKUP_DIR = resolveBackupDir();
 // جدول الجلسات لا يُنسخ حتى لا يفقد المستخدمون دخولهم بعد الاستعادة.
 const SKIPPED_TABLES = new Set(['sessions']);
 const MAX_RESTORE_BYTES = 50 * 1024 * 1024;
@@ -77,18 +90,24 @@ class Backup {
   }
 
   static async list() {
-    await this.ensureDirectory();
-    const entries = await fs.promises.readdir(BACKUP_DIR, { withFileTypes: true });
-    const files = [];
+    try {
+      await this.ensureDirectory();
+      const entries = await fs.promises.readdir(BACKUP_DIR, { withFileTypes: true });
+      const files = [];
 
-    for (const entry of entries) {
-      if (!entry.isFile() || !entry.name.endsWith('.sql')) continue;
-      const full = path.join(BACKUP_DIR, entry.name);
-      const stat = await fs.promises.stat(full);
-      files.push({ file: entry.name, size: stat.size, created_at: stat.mtime });
+      for (const entry of entries) {
+        if (!entry.isFile() || !entry.name.endsWith('.sql')) continue;
+        const full = path.join(BACKUP_DIR, entry.name);
+        const stat = await fs.promises.stat(full);
+        files.push({ file: entry.name, size: stat.size, created_at: stat.mtime });
+      }
+
+      return files.sort((left, right) => right.file.localeCompare(left.file));
+    } catch (error) {
+      // لا نُفشل صفحة الإعدادات إذا تعذر الوصول لمجلد النسخ الاحتياطية.
+      console.warn('⚠️ تعذر قراءة مجلد النسخ الاحتياطية:', error.message);
+      return [];
     }
-
-    return files.sort((left, right) => right.file.localeCompare(left.file));
   }
 
   static async create() {

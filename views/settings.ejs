@@ -126,6 +126,12 @@
     </div>
     <div class="card-body pb-0">
       <small class="text-muted d-block mb-2">نسخة كاملة من بيانات التطبيق (بدون جلسات الدخول)، تُحفظ داخل مجلد <code>backups</code> على السيرفر.</small>
+      <% if (typeof isServerless !== 'undefined' && isServerless) { %>
+      <div class="alert alert-warning py-2 small mb-2">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        على Vercel تُحفظ النسخ في مساحة مؤقتة، وقد تختفي بعد إعادة تشغيل السيرفر. نزّل النسخة فور إنشائها للاحتفاظ بها.
+      </div>
+      <% } %>
     </div>
     <div class="table-responsive">
       <table class="table table-hover mb-0">
@@ -242,10 +248,12 @@
 <% } %>
 
 <script>
-const isAdmin = JSON.stringify(user?.role === 'admin')
-if (user?.role === 'admin') {
-const userModal = new bootstrap.Modal(document.getElementById('userModal'));
- }
+const isAdmin = <%= user?.role === 'admin' ? 'true' : 'false' %>;
+let userModal = null;
+if (isAdmin) {
+  const userModalElement = document.getElementById('userModal');
+  if (userModalElement) userModal = new bootstrap.Modal(userModalElement);
+}
 
 function switchTab(name, el) {
   document.querySelectorAll('.nav-tabs .nav-link').forEach(a=>a.classList.remove('active'));
